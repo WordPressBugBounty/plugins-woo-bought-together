@@ -327,9 +327,9 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $custom_request = apply_filters( 'woobt_custom_request_data', 'data' );
 
             if ( isset( $_REQUEST['woobt_ids'] ) ) {
-                $ids = wp_unslash( $_REQUEST['woobt_ids'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST['woobt_ids'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
             } elseif ( isset( $_REQUEST[ $custom_request ]['woobt_ids'] ) ) {
-                $ids = wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' );
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' ) );
             } else {
                 $ids = '';
             }
@@ -452,10 +452,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $custom_request = apply_filters( 'woobt_custom_request_data', 'data' );
 
             if ( isset( $_REQUEST['woobt_ids'] ) ) {
-                $ids = wp_unslash( $_REQUEST['woobt_ids'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST['woobt_ids'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
                 unset( $_REQUEST['woobt_ids'] );
             } elseif ( isset( $_REQUEST[ $custom_request ]['woobt_ids'] ) ) {
-                $ids = wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' );
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' ) );
                 unset( $_REQUEST[ $custom_request ]['woobt_ids'] );
             } else {
                 $ids = '';
@@ -532,13 +532,15 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                 $item_qty          = apply_filters( 'woobt_item_qty', $item['qty'], $item, $product_id );
                 $item_price        = apply_filters( 'woobt_item_price', $item['price'], $item, $product_id );
-                $item_variation    = apply_filters( 'woobt_item_attrs', $item['attrs'], $item, $product_id );
+                $item_variation    = [];
                 $item_variation_id = 0;
 
                 if ( $item_product instanceof WC_Product_Variation ) {
                     // ensure we don't add a variation to the cart directly by variation ID
                     $item_variation_id = $item_id;
                     $item_id           = $item_product->get_parent_id();
+                    $item_variation    = apply_filters( 'woobt_item_attrs', $item['attrs'], $item, $product_id );
+                    $item_variation    = WPCleverWoobt_Helper()->sanitize_variation( $item_variation, $item_product );
 
                     if ( empty( $item_variation ) ) {
                         $item_variation = $item_product->get_variation_attributes();
@@ -602,26 +604,41 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                 return;
             }
 
-            $product_id     = apply_filters( 'woocommerce_add_to_cart_product_id', absint( wp_unslash( $_POST['product_id'] ?? '' ) ) );
-            $product        = wc_get_product( $product_id );
-            $product_status = get_post_status( $product_id );
-            $quantity       = empty( $_POST['quantity'] ) ? 1 : wc_stock_amount( wp_unslash( $_POST['quantity'] ?? '' ) );
-            $variation_id   = absint( wp_unslash( $_POST['variation_id'] ?? 0 ) );
-            $variation      = (array) ( wp_unslash( $_POST['variation'] ?? [] ) );
+            $product_id        = apply_filters( 'woocommerce_add_to_cart_product_id', absint( wp_unslash( $_POST['product_id'] ?? '' ) ) );
+            $product           = wc_get_product( $product_id );
+            $product_status    = get_post_status( $product_id );
+            $quantity          = empty( $_POST['quantity'] ) ? 1 : wc_stock_amount( wp_unslash( $_POST['quantity'] ?? '' ) );
+            $variation_id      = absint( wp_unslash( $_POST['variation_id'] ?? 0 ) );
+            $raw_variation     = isset( $_POST['variation'] ) && is_array( $_POST['variation'] ) ? wp_unslash( $_POST['variation'] ) : [];
+            $variation_product = null;
 
-            if ( $product && 'variation' === $product->get_type() ) {
-                $variation_id = $product_id;
-                $product_id   = $product->get_parent_id();
+            if ( $product instanceof WC_Product_Variation ) {
+                $variation_product = $product;
+                $variation_id      = $product_id;
+                $product_id        = $variation_product->get_parent_id();
+                $product           = wc_get_product( $product_id );
+                $product_status    = ( 'publish' === $variation_product->get_status() && 'publish' === get_post_status( $product_id ) ) ? 'publish' : '';
+            } elseif ( $product && $variation_id > 0 ) {
+                $maybe_variation = wc_get_product( $variation_id );
 
-                if ( empty( $variation ) ) {
-                    $variation = $product->get_variation_attributes();
+                if ( ( $maybe_variation instanceof WC_Product_Variation ) && ( (int) $maybe_variation->get_parent_id() === (int) $product_id ) && ( 'publish' === $maybe_variation->get_status() ) ) {
+                    $variation_product = $maybe_variation;
+                } else {
+                    $variation_id = 0;
                 }
+            }
+
+            if ( $variation_product instanceof WC_Product_Variation ) {
+                $variation = WPCleverWoobt_Helper()->sanitize_variation( $raw_variation, $variation_product );
+            } else {
+                $variation_id = 0;
+                $variation    = [];
             }
 
             $cart_item_data    = apply_filters( 'woobt_add_to_cart_data', [] );
             $passed_validation = apply_filters( 'woocommerce_add_to_cart_validation', true, $product_id, $quantity, $variation_id, $variation );
 
-            if ( $passed_validation && false !== WC()->cart->add_to_cart( $product_id, $quantity, $variation_id, $variation, $cart_item_data ) && 'publish' === $product_status ) {
+            if ( $product && 'publish' === $product_status && $passed_validation && false !== WC()->cart->add_to_cart( $product_id, $quantity, $variation_id, $variation, $cart_item_data ) ) {
                 do_action( 'woocommerce_ajax_added_to_cart', $product_id );
 
                 if ( 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ) ) {
@@ -2162,7 +2179,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                             continue;
                         }
 
-                        $_item_key   = $_item_data[1] ?? WPCleverWoobt_Helper()->generate_key();
+                        $_item_key   = sanitize_text_field( $_item_data[1] ?? WPCleverWoobt_Helper()->generate_key() );
                         $_item_price = WPCleverWoobt_Helper()->get_setting( 'default_price', '100%' );
 
                         if ( str_contains( $_item_key, '-' ) ) {
@@ -2184,11 +2201,21 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                             }
                         }
 
+                        $_item_attrs = [];
+
+                        if ( ( $_item_product instanceof WC_Product_Variation ) && isset( $_item_data[3] ) && ( '' !== $_item_data[3] ) ) {
+                            $_decoded_attrs = json_decode( rawurldecode( $_item_data[3] ), true );
+
+                            if ( is_array( $_decoded_attrs ) ) {
+                                $_item_attrs = WPCleverWoobt_Helper()->sanitize_variation( $_decoded_attrs, $_item_product );
+                            }
+                        }
+
                         $items[ $_item_key ] = [
                                 'id'    => $_item_id,
                                 'price' => WPCleverWoobt_Helper()->format_price( $_item_price ),
                                 'qty'   => (float) ( $_item_data[2] ?? 1 ),
-                                'attrs' => isset( $_item_data[3] ) ? (array) json_decode( rawurldecode( $_item_data[3] ) ) : []
+                                'attrs' => $_item_attrs
                         ];
                     }
                 }
