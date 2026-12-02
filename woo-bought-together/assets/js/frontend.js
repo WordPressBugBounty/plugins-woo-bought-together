@@ -73,7 +73,11 @@
                 }
 
                 // change attributes
-                $product.attr('data-attrs', attrs.replace(/\/$/, ''));
+                if (attrs !== undefined && attrs !== '') {
+                    $product.attr('data-attrs', attrs.replace(/\/$/, ''));
+                } else {
+                    $product.attr('data-attrs', '');
+                }
 
                 // change separate add to cart
                 if ($product.hasClass('woobt-product-this')) {
@@ -118,9 +122,10 @@
             if (atc_button === 'main' || atc_button === 'both') {
                 $products = $('.woobt-products-' + pid);
 
-                if (id > 0) {
+                if (id > 0 && purchasable === 'yes') {
                     $wrap.attr('data-product-id', id);
 
+                    $products.find('.woobt-product-this').attr('data-id', id);
                     $products.find('.woobt-product-this').attr('data-price', price);
                     $products.find('.woobt-product-this').attr('data-regular-price', regular_price);
 
@@ -132,7 +137,7 @@
 
                     if (woobt_image !== undefined && woobt_image !== '') {
                         // change this image
-                        $wrap.find('.woobt-img-order-' + order).html(woobt_image);
+                        $wrap.find('.woobt-img-order-0').html(woobt_image);
                     }
 
                     $wrap.attr('data-product-sku', sku);
@@ -140,13 +145,14 @@
                     $wrap.attr('data-product-dimensions', dimensions);
                 } else {
                     // reset
+                    $products.find('.woobt-product-this').attr('data-id', 0);
                     $products.find('.woobt-product-this').attr('data-price', 0);
                     $products.find('.woobt-product-this').attr('data-regular-price', 0);
 
                     $products.find('.woobt-product-this .woobt-price-new').hide();
                     $products.find('.woobt-product-this .woobt-price-ori').show();
 
-                    var $img = $wrap.find('.woobt-img-order-' + order);
+                    var $img = $wrap.find('.woobt-img-order-0');
 
                     if ($img.length) {
                         $img.html($img.attr('data-img'));
@@ -301,6 +307,11 @@
                                 $(this).wc_variation_form();
                             });
 
+                            if (typeof woovr_init === 'function') {
+                                woovr_init($wrap);
+                            }
+
+                            woobt_init($wrap);
                             $wrap.removeClass('woobt-loading');
                             $(document).trigger('woobt_loaded_variation_items', [$wrap, t]);
                         });
@@ -310,6 +321,10 @@
                             $wrap.find('.woobt_variations_form').each(function () {
                                 $(this).wc_variation_form();
                             });
+
+                            if (typeof woovr_init === 'function') {
+                                woovr_init($wrap);
+                            }
                         }
                     }
                 }
@@ -403,13 +418,17 @@
             $wrap = $('.woobt-wrap-' + pid);
             atc_button = $wrap.attr('data-atc-button');
 
-            if ($wrap.length && ($wrap.data('variable') !== undefined)) {
+            if ($wrap.length && $wrap.hasClass('woobt-wrap-variation') && ($wrap.data('variable') !== undefined)) {
                 $wrap.removeClass('woobt-wrap-variation').html($wrap.data('variable'));
-            }
 
-            $wrap.find('.woobt_variations_form').each(function () {
-                $(this).wc_variation_form();
-            });
+                $wrap.find('.woobt_variations_form').each(function () {
+                    $(this).wc_variation_form();
+                });
+
+                if (typeof woovr_init === 'function') {
+                    woovr_init($wrap);
+                }
+            }
 
             $wrap.removeData('variation');
 
@@ -587,11 +606,21 @@
 
         $btn.removeClass('added').addClass('loading');
 
-        $wrap.find('.woobt-product-this select[name^=attribute]').each(function () {
-            var attribute = $(this).attr('name');
+        var $this_product = $wrap.find('.woobt-product-this');
 
-            attrs[attribute] = $(this).val();
-        });
+        if ($this_product.find('select[name^=attribute]').length) {
+            $this_product.find('select[name^=attribute]').each(function () {
+                var attribute = $(this).attr('name');
+
+                attrs[attribute] = $(this).val();
+            });
+        } else if ($this_product.attr('data-attrs')) {
+            try {
+                attrs = JSON.parse($this_product.attr('data-attrs'));
+            } catch (err) {
+                attrs = {};
+            }
+        }
 
         data.action = 'woobt_add_all_to_cart';
         data.quantity = $form.find('input[name="quantity"]').val();
