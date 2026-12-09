@@ -2,8 +2,8 @@
 Contributors: wpclever
 Donate link: https://wpclever.net
 Tags: woocommerce, wpc, upsells, related, bought together
-Tested up to: 7.1
-Stable tag: 8.0.4
+Tested up to: 7.2
+Stable tag: 8.0.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -72,6 +72,9 @@ Please try other plugins from us:
 4. When adding/editing the product, you can choose the "Bought Together" tab, then add some products with the new price
 
 == Changelog ==
+
+= 8.0.5 =
+* Fixed: Security - hardened woobt_ids and variation attribute sanitization (rebuilt strictly from whitelisted components, fully rawurldecodes keys/values, disallows "%" in attribute names, rejects invalid/non-variation attributes) and ensured order/cart item variation meta keys are HTML-escaped
 
 = 8.0.4 =
 * Fixed: WPC Variations Radio Buttons selector issue on variable main products

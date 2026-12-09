@@ -79,6 +79,11 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             add_action( 'woocommerce_checkout_create_order_line_item', [ $this, 'order_line_item' ], 10, 3 );
             add_filter( 'woocommerce_order_item_name', [ $this, 'cart_item_name' ], 10, 2 );
 
+            // Escape order & cart item variation/meta display keys regardless of key shape
+            add_filter( 'woocommerce_order_item_display_meta_key', [ $this, 'escape_order_item_display_meta_key' ], 999, 3 );
+            add_filter( 'woocommerce_order_item_get_formatted_meta_data', [ $this, 'escape_order_item_formatted_meta_data' ], 999, 2 );
+            add_filter( 'woocommerce_get_item_data', [ $this, 'escape_cart_item_data_keys' ], 999, 2 );
+
             // Order again
             add_filter( 'woocommerce_order_again_cart_item_data', [ $this, 'order_again_item_data' ], 10, 2 );
             add_action( 'woocommerce_cart_loaded_from_session', [ $this, 'cart_loaded_from_session' ] );
@@ -335,6 +340,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             }
 
             $ids = apply_filters( 'woobt_add_cart_item_data_ids', $ids, [], $product_id );
+            $ids = WPCleverWoobt_Helper()->sanitize_ids( $ids );
 
             if ( ! empty( $ids ) ) {
                 $validate_items = self::get_items_from_ids( $ids, $product_id );
@@ -457,14 +463,19 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             } elseif ( isset( $_REQUEST[ $custom_request ]['woobt_ids'] ) ) {
                 $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' ) );
                 unset( $_REQUEST[ $custom_request ]['woobt_ids'] );
+            } elseif ( isset( $cart_item_data['woobt_ids'] ) ) {
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( $cart_item_data['woobt_ids'] );
             } else {
                 $ids = '';
             }
 
             $ids = apply_filters( 'woobt_add_cart_item_data_ids', $ids, $cart_item_data, $product_id );
+            $ids = WPCleverWoobt_Helper()->sanitize_ids( $ids );
 
             if ( ! empty( $ids ) ) {
                 $cart_item_data['woobt_ids'] = $ids;
+            } else {
+                unset( $cart_item_data['woobt_ids'] );
             }
 
             return $cart_item_data;
@@ -475,9 +486,9 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $items      = $variation_id ? array_merge( self::get_items( $product_id, 'add-to-cart' ), self::get_items( $variation_id, 'add-to-cart' ) ) : self::get_items( $product_id, 'add-to-cart' ); // make sure it has items
 
             if ( ! empty( $cart_item_data['woobt_ids'] ) && ! empty( $items ) ) {
-                $ids = $cart_item_data['woobt_ids'];
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( $cart_item_data['woobt_ids'] );
 
-                if ( $add_items = self::get_items_from_ids( $ids, $product_id ) ) {
+                if ( ! empty( $ids ) && ( $add_items = self::get_items_from_ids( $ids, $product_id ) ) ) {
                     $custom_qty  = apply_filters( 'woobt_custom_qty', self::get_product_quantity( $product_id, 'add-to-cart' ) === 'custom', $product_id );
                     $separately  = apply_filters( 'woobt_separately', get_post_meta( $product_id, 'woobt_separately', true ) === 'on', $product_id );
                     $reset_price = apply_filters( 'woobt_separately_reset_price', true, $product_id, 'add-to-cart' );
@@ -523,6 +534,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                 $item_id      = apply_filters( 'woobt_item_id', $item['id'], $item, $product_id );
                 $item_product = wc_get_product( $item_id );
 
+                if ( ! $item_product ) {
+                    continue;
+                }
+
                 if ( in_array( $ignore_onsale, [
                                 'fbt',
                                 'both'
@@ -543,7 +558,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                     $item_variation    = WPCleverWoobt_Helper()->sanitize_variation( $item_variation, $item_product );
 
                     if ( empty( $item_variation ) ) {
-                        $item_variation = $item_product->get_variation_attributes();
+                        $item_variation = WPCleverWoobt_Helper()->sanitize_variation( $item_product->get_variation_attributes(), $item_product );
                     }
                 }
 
@@ -751,7 +766,11 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
         function get_cart_item_from_session( $cart_item, $item_session_values ) {
             if ( ! empty( $item_session_values['woobt_ids'] ) ) {
-                $cart_item['woobt_ids'] = $item_session_values['woobt_ids'];
+                $clean_ids = WPCleverWoobt_Helper()->sanitize_ids( $item_session_values['woobt_ids'] );
+
+                if ( ! empty( $clean_ids ) ) {
+                    $cart_item['woobt_ids'] = $clean_ids;
+                }
             }
 
             if ( ! empty( $item_session_values['woobt_parent_id'] ) ) {
@@ -775,14 +794,75 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             }
 
             if ( isset( $values['woobt_ids'] ) ) {
-                $item->update_meta_data( '_woobt_ids', $values['woobt_ids'] );
+                $clean_ids = WPCleverWoobt_Helper()->sanitize_ids( $values['woobt_ids'] );
+
+                if ( ! empty( $clean_ids ) ) {
+                    $item->update_meta_data( '_woobt_ids', $clean_ids );
+                }
             }
+        }
+
+        /**
+         * Ensure WooCommerce order item variation/meta display keys are always HTML-escaped regardless of key shape.
+         */
+        function escape_order_item_display_meta_key( $display_key, $meta = null, $order_item = null ) {
+            if ( is_scalar( $display_key ) ) {
+                return esc_html( (string) $display_key );
+            }
+
+            return $display_key;
+        }
+
+        /**
+         * Ensure formatted order item meta display keys remain HTML-escaped even if modified by later callbacks.
+         */
+        function escape_order_item_formatted_meta_data( $formatted_meta, $order_item = null ) {
+            if ( ! is_array( $formatted_meta ) ) {
+                return $formatted_meta;
+            }
+
+            foreach ( $formatted_meta as $meta_id => $meta ) {
+                if ( is_object( $meta ) && isset( $meta->display_key ) && is_scalar( $meta->display_key ) ) {
+                    $formatted_meta[ $meta_id ]->display_key = esc_html( (string) $meta->display_key );
+                }
+            }
+
+            return $formatted_meta;
+        }
+
+        /**
+         * Ensure cart item variation meta keys are HTML-escaped before template rendering.
+         */
+        function escape_cart_item_data_keys( $item_data, $cart_item = null ) {
+            if ( ! is_array( $item_data ) ) {
+                return $item_data;
+            }
+
+            foreach ( $item_data as $idx => $data ) {
+                if ( ! is_array( $data ) ) {
+                    continue;
+                }
+
+                if ( isset( $data['key'] ) && is_scalar( $data['key'] ) ) {
+                    $item_data[ $idx ]['key'] = esc_html( (string) $data['key'] );
+                }
+
+                if ( isset( $data['name'] ) && is_scalar( $data['name'] ) ) {
+                    $item_data[ $idx ]['name'] = esc_html( (string) $data['name'] );
+                }
+            }
+
+            return $item_data;
         }
 
         function order_again_item_data( $data, $item ) {
             if ( $ids = $item->get_meta( '_woobt_ids' ) ) {
-                $data['woobt_order_again'] = 'yes';
-                $data['woobt_ids']         = $ids;
+                $clean_ids = WPCleverWoobt_Helper()->sanitize_ids( $ids );
+
+                if ( ! empty( $clean_ids ) ) {
+                    $data['woobt_order_again'] = 'yes';
+                    $data['woobt_ids']         = $clean_ids;
+                }
             }
 
             if ( $parent_id = $item->get_meta( '_woobt_parent_id' ) ) {
@@ -811,14 +891,16 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                 if ( isset( $cart_item['woobt_order_again'], $cart_item['woobt_ids'] ) ) {
                     unset( $cart->cart_contents[ $cart_item_key ]['woobt_order_again'] );
 
+                    $ids        = WPCleverWoobt_Helper()->sanitize_ids( $cart_item['woobt_ids'] );
                     $product_id = $cart_item['product_id'];
                     $custom_qty = apply_filters( 'woobt_custom_qty', self::get_product_quantity( $product_id, 'add-to-cart' ) === 'custom', $product_id );
                     $sync_qty   = ! $custom_qty && apply_filters( 'woobt_sync_qty', self::get_product_quantity( $product_id, 'add-to-cart' ) === 'sync' );
 
+                    $cart->cart_contents[ $cart_item_key ]['woobt_ids']      = $ids;
                     $cart->cart_contents[ $cart_item_key ]['woobt_key']      = $cart_item_key;
                     $cart->cart_contents[ $cart_item_key ]['woobt_sync_qty'] = $sync_qty;
 
-                    if ( $add_items = self::get_items_from_ids( $cart_item['woobt_ids'], $cart_item['product_id'] ) ) {
+                    if ( ! empty( $ids ) && ( $add_items = self::get_items_from_ids( $ids, $cart_item['product_id'] ) ) ) {
                         self::add_to_cart_items( $add_items, $cart_item_key, $cart_item['product_id'], $cart_item['quantity'] );
                     }
                 }
@@ -830,12 +912,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                 // remove old keys
                 unset( $cart->cart_contents[ $cart_item_key ]['woobt_keys'] );
 
-                $ids        = $cart->cart_contents[ $cart_item_key ]['woobt_ids'];
+                $ids        = WPCleverWoobt_Helper()->sanitize_ids( $cart->cart_contents[ $cart_item_key ]['woobt_ids'] );
                 $product_id = $cart->cart_contents[ $cart_item_key ]['product_id'];
                 $quantity   = $cart->cart_contents[ $cart_item_key ]['quantity'];
                 $separately = apply_filters( 'woobt_separately', get_post_meta( $product_id, 'woobt_separately', true ) === 'on', $product_id );
 
-                if ( ! $separately ) {
+                $cart->cart_contents[ $cart_item_key ]['woobt_ids'] = $ids;
+
+                if ( ! $separately && ! empty( $ids ) ) {
                     if ( $add_items = self::get_items_from_ids( $ids, $product_id ) ) {
                         self::add_to_cart_items( $add_items, $cart_item_key, $product_id, $quantity );
                     }
@@ -2163,7 +2247,8 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $items         = [];
 
             if ( ! empty( $ids ) ) {
-                $_items = explode( ',', $ids );
+                $ids    = WPCleverWoobt_Helper()->sanitize_ids( $ids );
+                $_items = $ids !== '' ? explode( ',', $ids ) : [];
 
                 if ( is_array( $_items ) && count( $_items ) > 0 ) {
                     foreach ( $_items as $_item ) {
@@ -2179,7 +2264,8 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                             continue;
                         }
 
-                        $_item_key   = sanitize_text_field( $_item_data[1] ?? WPCleverWoobt_Helper()->generate_key() );
+                        $_item_key   = preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) ( $_item_data[1] ?? '' ) );
+                        $_item_key   = $_item_key !== '' ? $_item_key : WPCleverWoobt_Helper()->generate_key();
                         $_item_price = WPCleverWoobt_Helper()->get_setting( 'default_price', '100%' );
 
                         if ( str_contains( $_item_key, '-' ) ) {
