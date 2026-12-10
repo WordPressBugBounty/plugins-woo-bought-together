@@ -1,6 +1,8 @@
 <?php
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Shared WPClever Essential Kit module loaded across all WPClever plugins.
+
 if ( ! class_exists( 'WPCleverKit' ) ) {
     class WPCleverKit {
         protected static $plugins = [

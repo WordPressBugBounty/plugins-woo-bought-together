@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Shared wpc_log() helper loaded across all WPClever plugins.
+
 // Shared log function
 if ( ! function_exists( 'wpc_log' ) ) {
 	/**

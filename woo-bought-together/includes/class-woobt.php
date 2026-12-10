@@ -331,10 +331,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             // get woobt_ids in custom data array
             $custom_request = apply_filters( 'woobt_custom_request_data', 'data' );
 
+            $raw_ids = '';
+
             if ( isset( $_REQUEST['woobt_ids'] ) ) {
-                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST['woobt_ids'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                $raw_ids = is_scalar( $_REQUEST['woobt_ids'] ) ? (string) wp_unslash( $_REQUEST['woobt_ids'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                $ids     = WPCleverWoobt_Helper()->sanitize_ids( $raw_ids );
             } elseif ( isset( $_REQUEST[ $custom_request ]['woobt_ids'] ) ) {
-                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' ) );
+                $raw_ids = is_scalar( $_REQUEST[ $custom_request ]['woobt_ids'] ) ? (string) wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ) : '';
+                $ids     = WPCleverWoobt_Helper()->sanitize_ids( $raw_ids );
             } else {
                 $ids = '';
             }
@@ -350,6 +354,28 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $items         = self::get_items( $product_id, 'validate' );
             $rule_items    = self::get_rule_items( $product_id, 'validate' );
             $product_items = $variation_id ? array_merge( self::get_product_items( $product_id, 'validate' ), self::get_rule_items( $variation_id, 'validate' ) ) : self::get_product_items( $product_id, 'validate' );
+
+            if ( ! empty( $items ) && '' !== trim( $raw_ids ) ) {
+                foreach ( explode( ',', $raw_ids ) as $raw_item ) {
+                    $raw_item = trim( $raw_item );
+
+                    if ( '' === $raw_item ) {
+                        continue;
+                    }
+
+                    $raw_parts = explode( '/', $raw_item );
+
+                    if ( isset( $raw_parts[2] ) && '' !== trim( $raw_parts[2] ) ) {
+                        $raw_qty = trim( $raw_parts[2] );
+
+                        if ( ! is_numeric( $raw_qty ) || ! is_finite( (float) $raw_qty ) || (float) $raw_qty <= 0 || (float) $raw_qty !== (float) WPCleverWoobt_Helper()->clean_ids_number( $raw_qty ) ) {
+                            wc_add_notice( esc_html__( 'You cannot add this product to the cart.', 'woo-bought-together' ), 'error' );
+
+                            return false;
+                        }
+                    }
+                }
+            }
 
             if ( ! empty( $validate_items ) && ! empty( $items ) ) {
                 foreach ( $validate_items as $validate_key => $validate_item ) {
@@ -424,9 +450,21 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                         return false;
                     }
 
+                    if ( $validate_item['qty'] <= 0 ) {
+                        wc_add_notice( esc_html__( 'You cannot add this product to the cart.', 'woo-bought-together' ), 'error' );
+
+                        return false;
+                    }
+
                     if ( apply_filters( 'woobt_custom_qty', self::get_product_quantity( $product_id, 'validate' ) === 'custom', $product_id ) ) {
                         // custom qty
-                        if ( ( $limit_min = apply_filters( 'woobt_limit_each_min', get_post_meta( $product_id, 'woobt_limit_each_min', true ), $validate_item, $product_id ) ) && ( $validate_item['qty'] < (float) $limit_min ) ) {
+                        if ( get_post_meta( $product_id, 'woobt_limit_each_min_default', true ) === 'on' ) {
+                            $limit_min_setting = $product_items[ $validate_key ]['qty'] ?? 1;
+                        } else {
+                            $limit_min_setting = get_post_meta( $product_id, 'woobt_limit_each_min', true );
+                        }
+
+                        if ( ( $limit_min = apply_filters( 'woobt_limit_each_min', $limit_min_setting, $validate_item, $product_id ) ) && ( $validate_item['qty'] < (float) $limit_min ) ) {
                             wc_add_notice( sprintf( /* translators: product name */ esc_html__( '"%s" does not reach the minimum quantity.', 'woo-bought-together' ), esc_html( apply_filters( 'woobt_product_get_name', $item_product->get_name(), $item_product ) ) ), 'error' );
                             wc_add_notice( esc_html__( 'You cannot add this product to the cart.', 'woo-bought-together' ), 'error' );
 
@@ -439,9 +477,24 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                             return false;
                         }
+
+                        if ( ( $max_purchase = $item_product->get_max_purchase_quantity() ) && ( $max_purchase > 0 ) && ( $validate_item['qty'] > $max_purchase ) ) {
+                            wc_add_notice( sprintf( /* translators: product name */ esc_html__( '"%s" passes the maximum quantity.', 'woo-bought-together' ), esc_html( apply_filters( 'woobt_product_get_name', $item_product->get_name(), $item_product ) ) ), 'error' );
+                            wc_add_notice( esc_html__( 'You cannot add this product to the cart.', 'woo-bought-together' ), 'error' );
+
+                            return false;
+                        }
                     } else {
                         // fixed qty
-                        if ( isset( $product_items[ $validate_key ]['qty'] ) && ( $product_items[ $validate_key ]['qty'] != $validate_item['qty'] ) ) {
+                        $expected_qty = null;
+
+                        if ( isset( $product_items[ $validate_key ]['qty'] ) ) {
+                            $expected_qty = $product_items[ $validate_key ]['qty'];
+                        } elseif ( empty( $product_items ) && empty( $rule_items ) ) {
+                            $expected_qty = 1;
+                        }
+
+                        if ( ( $expected_qty !== null ) && ( (float) WPCleverWoobt_Helper()->clean_ids_number( $expected_qty ) !== (float) $validate_item['qty'] ) ) {
                             wc_add_notice( esc_html__( 'You cannot add this product to the cart.', 'woo-bought-together' ), 'error' );
 
                             return false;
@@ -545,10 +598,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                     $item['price'] = '100%';
                 }
 
-                $item_qty          = apply_filters( 'woobt_item_qty', $item['qty'], $item, $product_id );
+                $item_qty          = WPCleverWoobt_Helper()->clean_ids_number( apply_filters( 'woobt_item_qty', $item['qty'], $item, $product_id ) );
                 $item_price        = apply_filters( 'woobt_item_price', $item['price'], $item, $product_id );
                 $item_variation    = [];
                 $item_variation_id = 0;
+
+                if ( $item_qty <= 0 ) {
+                    continue;
+                }
 
                 if ( $item_product instanceof WC_Product_Variation ) {
                     // ensure we don't add a variation to the cart directly by variation ID
@@ -581,7 +638,11 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                         $item_data = apply_filters( 'woobt_add_to_cart_item_data', $reset_price ? [] : [ 'woobt_new_price' => $item_price ] );
 
                         if ( $sync_qty ) {
-                            WC()->cart->add_to_cart( $item_id, $item_qty * $quantity, $item_variation_id, $item_variation, $item_data );
+                            $sync_item_qty = WPCleverWoobt_Helper()->clean_ids_number( $item_qty * $quantity );
+
+                            if ( $sync_item_qty > 0 ) {
+                                WC()->cart->add_to_cart( $item_id, $sync_item_qty, $item_variation_id, $item_variation, $item_data );
+                            }
                         } else {
                             WC()->cart->add_to_cart( $item_id, $item_qty, $item_variation_id, $item_variation, $item_data );
                         }
@@ -719,9 +780,17 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                     $parent_new_key = array_search( $parent_key, $new_keys );
 
                     if ( isset( $cart_contents[ $parent_key ] ) ) {
-                        WC()->cart->cart_contents[ $cart_item_key ]['quantity'] = $cart_item['woobt_qty'] * $cart_contents[ $parent_key ]['quantity'];
+                        $sync_item_qty = WPCleverWoobt_Helper()->clean_ids_number( $cart_item['woobt_qty'] * $cart_contents[ $parent_key ]['quantity'] );
+
+                        if ( $sync_item_qty > 0 ) {
+                            WC()->cart->cart_contents[ $cart_item_key ]['quantity'] = $sync_item_qty;
+                        }
                     } elseif ( isset( $cart_contents[ $parent_new_key ] ) ) {
-                        WC()->cart->cart_contents[ $cart_item_key ]['quantity'] = $cart_item['woobt_qty'] * $cart_contents[ $parent_new_key ]['quantity'];
+                        $sync_item_qty = WPCleverWoobt_Helper()->clean_ids_number( $cart_item['woobt_qty'] * $cart_contents[ $parent_new_key ]['quantity'] );
+
+                        if ( $sync_item_qty > 0 ) {
+                            WC()->cart->cart_contents[ $cart_item_key ]['quantity'] = $sync_item_qty;
+                        }
                     }
                 }
 
@@ -2300,7 +2369,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                         $items[ $_item_key ] = [
                                 'id'    => $_item_id,
                                 'price' => WPCleverWoobt_Helper()->format_price( $_item_price ),
-                                'qty'   => (float) ( $_item_data[2] ?? 1 ),
+                                'qty'   => WPCleverWoobt_Helper()->clean_ids_number( $_item_data[2] ?? 1 ),
                                 'attrs' => $_item_attrs
                         ];
                     }

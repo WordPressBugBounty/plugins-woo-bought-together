@@ -12,16 +12,16 @@
 
 defined( 'ABSPATH' ) || exit;
 
-// Version guard: only load the highest version when multiple plugins ship wpc-core.
-$wpc_core_this_version = '1.0.0';
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Shared WPC Core library loaded across all WPClever plugins; intentionally uses the shared WPC_CORE_ / wpc_ namespace.
 
+// Version guard: only load the highest version when multiple plugins ship wpc-core.
 if ( defined( 'WPC_CORE_VERSION' ) ) {
-	if ( version_compare( WPC_CORE_VERSION, $wpc_core_this_version, '>=' ) ) {
+	if ( version_compare( WPC_CORE_VERSION, '1.0.0', '>=' ) ) {
 		return; // A newer or equal version is already loaded.
 	}
 }
 
-define( 'WPC_CORE_VERSION', $wpc_core_this_version );
+define( 'WPC_CORE_VERSION', '1.0.0' );
 define( 'WPC_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPC_CORE_URI', plugin_dir_url( __FILE__ ) );
 

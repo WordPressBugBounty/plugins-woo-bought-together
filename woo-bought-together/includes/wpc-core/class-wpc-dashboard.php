@@ -1,6 +1,8 @@
 <?php
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Shared WPClever dashboard class, hooks, and helpers loaded across all WPClever plugins.
+
 if ( ! class_exists( 'WPCleverDashboard' ) ) {
     class WPCleverDashboard {
         function __construct() {

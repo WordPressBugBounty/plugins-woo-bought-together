@@ -73,12 +73,32 @@ if ( ! class_exists( 'WPCleverWoobt_Helper' ) ) {
 		}
 
 		/**
-		 * Clean a numeric value (quantity), always returning a finite non-negative float.
+		 * Clean a numeric value (quantity) using WooCommerce stock amount rules,
+		 * always returning a finite non-negative number (integer by default unless
+		 * decimal quantities are enabled via the woocommerce_stock_amount filter).
 		 */
-		protected static function clean_ids_number( $number ) {
-			$number = is_scalar( $number ) ? (float) $number : 0.0;
+		public static function clean_ids_number( $number ) {
+			if ( ! is_scalar( $number ) || '' === trim( (string) $number ) ) {
+				return 0;
+			}
 
-			return is_finite( $number ) ? max( 0.0, $number ) : 0.0;
+			$raw = (float) $number;
+
+			if ( ! is_finite( $raw ) || $raw <= 0 ) {
+				return 0;
+			}
+
+			if ( function_exists( 'wc_stock_amount' ) ) {
+				$clean = wc_stock_amount( $raw );
+			} else {
+				$clean = (int) $raw;
+			}
+
+			if ( ! is_numeric( $clean ) || ! is_finite( (float) $clean ) || $clean <= 0 ) {
+				return 0;
+			}
+
+			return $clean;
 		}
 
 		/**

@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Shared WPC Core registry class loaded across all WPClever plugins.
+
 if ( ! class_exists( 'WPC_Core_Registry' ) ) {
 	class WPC_Core_Registry {
 		/** @var self|null */
