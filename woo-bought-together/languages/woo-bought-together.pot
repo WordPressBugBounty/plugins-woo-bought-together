@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WPC Frequently Bought Together for WooCommerce 8.0.6\n"
+"Project-Id-Version: WPC Frequently Bought Together for WooCommerce 8.0.7\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/woo-bought-together\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-10T03:58:33+00:00\n"
+"POT-Creation-Date: 2026-12-18T03:26:12+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: woo-bought-together\n"
@@ -45,7 +45,7 @@ msgid "WPC Frequently Bought Together"
 msgstr ""
 
 #: includes/class-backend.php:82
-#: includes/class-backend.php:1714
+#: includes/class-backend.php:1719
 msgid "Bought Together"
 msgstr ""
 
@@ -76,7 +76,7 @@ msgid "Settings updated."
 msgstr ""
 
 #: includes/class-backend.php:122
-#: includes/class-backend.php:1462
+#: includes/class-backend.php:1467
 msgid "Settings"
 msgstr ""
 
@@ -89,7 +89,7 @@ msgid "Localization"
 msgstr ""
 
 #: includes/class-backend.php:135
-#: includes/class-backend.php:1463
+#: includes/class-backend.php:1468
 msgid "Premium Version"
 msgstr ""
 
@@ -135,12 +135,12 @@ msgstr ""
 #: includes/class-backend.php:502
 #: includes/class-backend.php:517
 #: includes/class-backend.php:962
-#: includes/class-backend.php:1365
-#: includes/class-backend.php:1374
-#: includes/class-backend.php:1384
-#: includes/class-backend.php:1394
-#: includes/class-backend.php:1404
-#: includes/class-backend.php:1975
+#: includes/class-backend.php:1370
+#: includes/class-backend.php:1379
+#: includes/class-backend.php:1389
+#: includes/class-backend.php:1399
+#: includes/class-backend.php:1409
+#: includes/class-backend.php:1980
 msgid "No"
 msgstr ""
 
@@ -201,96 +201,96 @@ msgstr ""
 
 #: includes/class-backend.php:289
 #: includes/class-backend.php:1001
-#: includes/class-backend.php:1860
+#: includes/class-backend.php:1865
 msgid "Discount"
 msgstr ""
 
 #: includes/class-backend.php:296
 #: includes/class-backend.php:1008
-#: includes/class-backend.php:1867
+#: includes/class-backend.php:1872
 msgid "Discount for the main product when buying at least one product in this list."
 msgstr ""
 
 #: includes/class-backend.php:303
-#: includes/class-backend.php:1924
+#: includes/class-backend.php:1929
 msgid "Layout"
 msgstr ""
 
 #: includes/class-backend.php:306
-#: includes/class-backend.php:1928
+#: includes/class-backend.php:1933
 msgid "List"
 msgstr ""
 
 #: includes/class-backend.php:307
-#: includes/class-backend.php:1929
+#: includes/class-backend.php:1934
 msgid "Compact"
 msgstr ""
 
 #: includes/class-backend.php:308
-#: includes/class-backend.php:1930
+#: includes/class-backend.php:1935
 msgid "Separate images"
 msgstr ""
 
 #: includes/class-backend.php:309
 #: includes/class-backend.php:433
-#: includes/class-backend.php:1931
+#: includes/class-backend.php:1936
 msgid "Grid - 2 columns"
 msgstr ""
 
 #: includes/class-backend.php:310
 #: includes/class-backend.php:434
-#: includes/class-backend.php:1932
+#: includes/class-backend.php:1937
 msgid "Grid - 3 columns"
 msgstr ""
 
 #: includes/class-backend.php:311
 #: includes/class-backend.php:435
-#: includes/class-backend.php:1933
+#: includes/class-backend.php:1938
 msgid "Grid - 4 columns"
 msgstr ""
 
 #: includes/class-backend.php:312
-#: includes/class-backend.php:1934
+#: includes/class-backend.php:1939
 msgid "Carousel - 2 columns"
 msgstr ""
 
 #: includes/class-backend.php:313
-#: includes/class-backend.php:1935
+#: includes/class-backend.php:1940
 msgid "Carousel - 3 columns"
 msgstr ""
 
 #: includes/class-backend.php:314
-#: includes/class-backend.php:1936
+#: includes/class-backend.php:1941
 msgid "Carousel - 4 columns"
 msgstr ""
 
 #: includes/class-backend.php:319
-#: includes/class-backend.php:1941
+#: includes/class-backend.php:1946
 msgid "Position"
 msgstr ""
 
 #: includes/class-backend.php:334
-#: includes/class-backend.php:1956
+#: includes/class-backend.php:1961
 msgid "Choose the position to show the products list. You also can use the shortcode [woobt] to show the list where you want."
 msgstr ""
 
 #: includes/class-backend.php:338
-#: includes/class-backend.php:1960
+#: includes/class-backend.php:1965
 msgid "Add to cart button"
 msgstr ""
 
 #: includes/class-backend.php:342
-#: includes/class-backend.php:1964
+#: includes/class-backend.php:1969
 msgid "Main product's button"
 msgstr ""
 
 #: includes/class-backend.php:343
-#: includes/class-backend.php:1965
+#: includes/class-backend.php:1970
 msgid "Separate buttons"
 msgstr ""
 
 #: includes/class-backend.php:348
-#: includes/class-backend.php:1970
+#: includes/class-backend.php:1975
 msgid "Show \"this item\""
 msgstr ""
 
@@ -304,17 +304,17 @@ msgstr ""
 #: includes/class-backend.php:501
 #: includes/class-backend.php:516
 #: includes/class-backend.php:961
-#: includes/class-backend.php:1364
-#: includes/class-backend.php:1373
-#: includes/class-backend.php:1383
-#: includes/class-backend.php:1393
-#: includes/class-backend.php:1403
-#: includes/class-backend.php:1974
+#: includes/class-backend.php:1369
+#: includes/class-backend.php:1378
+#: includes/class-backend.php:1388
+#: includes/class-backend.php:1398
+#: includes/class-backend.php:1408
+#: includes/class-backend.php:1979
 msgid "Yes"
 msgstr ""
 
 #: includes/class-backend.php:356
-#: includes/class-backend.php:1977
+#: includes/class-backend.php:1982
 msgid "\"This item\" cannot be hidden if \"Separate buttons\" is in use for the Add to Cart button."
 msgstr ""
 
@@ -363,7 +363,7 @@ msgstr ""
 #: includes/class-backend.php:1028
 #: includes/class-backend.php:1112
 #: includes/class-backend.php:1126
-#: includes/class-backend.php:1892
+#: includes/class-backend.php:1897
 msgid "Default"
 msgstr ""
 
@@ -476,7 +476,7 @@ msgid "Buyer can change the quantity of associated products or not?"
 msgstr ""
 
 #: includes/class-backend.php:524
-#: includes/class-backend.php:1787
+#: includes/class-backend.php:1792
 msgid "Search"
 msgstr ""
 
@@ -519,7 +519,7 @@ msgid "This item"
 msgstr ""
 
 #: includes/class-backend.php:595
-#: includes/class-woobt.php:1400
+#: includes/class-woobt.php:1365
 msgid "This item:"
 msgstr ""
 
@@ -529,8 +529,8 @@ msgstr ""
 
 #. translators: attribute name
 #: includes/class-backend.php:607
-#: includes/class-woobt.php:1453
-#: includes/class-woobt.php:1479
+#: includes/class-woobt.php:1418
+#: includes/class-woobt.php:1444
 #, php-format
 msgid "Choose %s"
 msgstr ""
@@ -543,7 +543,7 @@ msgstr ""
 
 #: includes/class-backend.php:614
 #: includes/class-backend.php:620
-#: includes/class-woobt.php:1489
+#: includes/class-woobt.php:1454
 msgid "Clear"
 msgstr ""
 
@@ -571,7 +571,7 @@ msgstr ""
 
 #. translators: product name
 #: includes/class-backend.php:654
-#: includes/class-backend.php:1522
+#: includes/class-backend.php:1527
 #: includes/class-blocks.php:139
 #: includes/class-woobt.php:281
 #, php-format
@@ -593,7 +593,7 @@ msgstr ""
 #: includes/class-backend.php:671
 #: includes/class-backend.php:677
 #: includes/class-woobt.php:239
-#: includes/class-woobt.php:1895
+#: includes/class-woobt.php:1860
 msgid "Add all to cart"
 msgstr ""
 
@@ -696,7 +696,7 @@ msgid "Define applicable FBT products:"
 msgstr ""
 
 #: includes/class-backend.php:1012
-#: includes/class-backend.php:1690
+#: includes/class-backend.php:1695
 msgid "Default quantity"
 msgstr ""
 
@@ -705,17 +705,17 @@ msgid "Default quantity for each product."
 msgstr ""
 
 #: includes/class-backend.php:1023
-#: includes/class-backend.php:1888
+#: includes/class-backend.php:1893
 msgid "Item quantity"
 msgstr ""
 
 #: includes/class-backend.php:1029
-#: includes/class-backend.php:1893
+#: includes/class-backend.php:1898
 msgid "Custom"
 msgstr ""
 
 #: includes/class-backend.php:1030
-#: includes/class-backend.php:1894
+#: includes/class-backend.php:1899
 msgid "Sync"
 msgstr ""
 
@@ -724,12 +724,12 @@ msgid "Default: use default quantity; Custom: allow buyer to change quantity; Sy
 msgstr ""
 
 #: includes/class-backend.php:1037
-#: includes/class-backend.php:1901
+#: includes/class-backend.php:1906
 msgid "Limit each item"
 msgstr ""
 
 #: includes/class-backend.php:1042
-#: includes/class-backend.php:1905
+#: includes/class-backend.php:1910
 msgid "Use default quantity as min"
 msgstr ""
 
@@ -746,12 +746,12 @@ msgid "Max"
 msgstr ""
 
 #: includes/class-backend.php:1060
-#: includes/class-backend.php:1981
+#: includes/class-backend.php:1986
 msgid "Above text"
 msgstr ""
 
 #: includes/class-backend.php:1069
-#: includes/class-backend.php:1992
+#: includes/class-backend.php:1997
 msgid "Under text"
 msgstr ""
 
@@ -852,215 +852,215 @@ msgstr ""
 msgid "excluding"
 msgstr ""
 
-#: includes/class-backend.php:1352
+#: includes/class-backend.php:1357
 msgid "Search limit"
 msgstr ""
 
-#: includes/class-backend.php:1361
+#: includes/class-backend.php:1366
 msgid "Search by SKU"
 msgstr ""
 
-#: includes/class-backend.php:1370
+#: includes/class-backend.php:1375
 msgid "Search by ID"
 msgstr ""
 
-#: includes/class-backend.php:1376
+#: includes/class-backend.php:1381
 msgid "Search by ID when entering the numeric only."
 msgstr ""
 
-#: includes/class-backend.php:1380
+#: includes/class-backend.php:1385
 msgid "Search exact"
 msgstr ""
 
-#: includes/class-backend.php:1386
+#: includes/class-backend.php:1391
 msgid "Match whole product title or content?"
 msgstr ""
 
-#: includes/class-backend.php:1390
+#: includes/class-backend.php:1395
 msgid "Search sentence"
 msgstr ""
 
-#: includes/class-backend.php:1396
+#: includes/class-backend.php:1401
 msgid "Do a phrase search?"
 msgstr ""
 
-#: includes/class-backend.php:1400
+#: includes/class-backend.php:1405
 msgid "Accept same products"
 msgstr ""
 
-#: includes/class-backend.php:1406
+#: includes/class-backend.php:1411
 msgid "If yes, a product can be added many times."
 msgstr ""
 
-#: includes/class-backend.php:1410
+#: includes/class-backend.php:1415
 msgid "Product types"
 msgstr ""
 
-#: includes/class-backend.php:1415
+#: includes/class-backend.php:1420
 msgid "All"
 msgstr ""
 
-#: includes/class-backend.php:1421
+#: includes/class-backend.php:1426
 msgid " → Variation"
 msgstr ""
 
-#: includes/class-backend.php:1479
+#: includes/class-backend.php:1484
 msgid "Community support"
 msgstr ""
 
-#: includes/class-backend.php:1491
+#: includes/class-backend.php:1496
 msgid "Bought together (Disabled)"
 msgstr ""
 
 #. translators: count
-#: includes/class-backend.php:1503
+#: includes/class-backend.php:1508
 #, php-format
 msgid "Bought together (%d)"
 msgstr ""
 
 #. translators: keyword
-#: includes/class-backend.php:1648
+#: includes/class-backend.php:1653
 #, php-format
 msgid "No results found for \"%s\""
 msgstr ""
 
-#: includes/class-backend.php:1683
+#: includes/class-backend.php:1688
 msgid "Add"
 msgstr ""
 
 #. translators: product ID
-#: includes/class-backend.php:1685
-#: includes/class-backend.php:1698
-#: includes/class-backend.php:1709
+#: includes/class-backend.php:1690
+#: includes/class-backend.php:1703
+#: includes/class-backend.php:1714
 msgid "Remove"
 msgstr ""
 
-#: includes/class-backend.php:1690
+#: includes/class-backend.php:1695
 msgid "Set a new price using a number (eg. \"49\") or percentage (eg. \"90%\" of original price)"
 msgstr ""
 
 #. translators: product ID
-#: includes/class-backend.php:1698
+#: includes/class-backend.php:1703
 #, php-format
 msgid "Product ID %d does not exist."
 msgstr ""
 
-#: includes/class-backend.php:1737
+#: includes/class-backend.php:1742
 msgid "Product wasn't returned."
 msgstr ""
 
-#: includes/class-backend.php:1763
+#: includes/class-backend.php:1768
 msgid "Search settings"
 msgstr ""
 
-#: includes/class-backend.php:1770
+#: includes/class-backend.php:1775
 msgid "Update Options"
 msgstr ""
 
-#: includes/class-backend.php:1778
+#: includes/class-backend.php:1783
 msgid "Disable"
 msgstr ""
 
-#: includes/class-backend.php:1789
+#: includes/class-backend.php:1794
 msgid "settings"
 msgstr ""
 
-#: includes/class-backend.php:1794
+#: includes/class-backend.php:1799
 msgid "searching..."
 msgstr ""
 
-#: includes/class-backend.php:1796
+#: includes/class-backend.php:1801
 msgid "Type any keyword to search"
 msgstr ""
 
-#: includes/class-backend.php:1803
+#: includes/class-backend.php:1808
 msgid "Selected"
 msgstr ""
 
-#: includes/class-backend.php:1806
+#: includes/class-backend.php:1811
 msgid "import/export"
 msgstr ""
 
 #. translators: links
-#: includes/class-backend.php:1811
+#: includes/class-backend.php:1816
 #, php-format
 msgid "* If don't choose any products, it can shows products from Smart Rules %1$s or Default %2$s."
 msgstr ""
 
 #. translators: links
-#: includes/class-backend.php:1812
-#: includes/class-backend.php:1813
+#: includes/class-backend.php:1817
+#: includes/class-backend.php:1818
 msgid "here"
 msgstr ""
 
-#: includes/class-backend.php:1845
+#: includes/class-backend.php:1850
 msgid "+ Add heading/paragraph"
 msgstr ""
 
-#: includes/class-backend.php:1850
+#: includes/class-backend.php:1855
 msgid "Add separately"
 msgstr ""
 
-#: includes/class-backend.php:1856
+#: includes/class-backend.php:1861
 msgid "If enabled, the associated products will be added as separate items and stay unaffected from the main product, their prices will change back to the original."
 msgstr ""
 
-#: includes/class-backend.php:1871
+#: includes/class-backend.php:1876
 msgid "Selecting method"
 msgstr ""
 
-#: includes/class-backend.php:1874
+#: includes/class-backend.php:1879
 msgid "Multiple selection (default)"
 msgstr ""
 
-#: includes/class-backend.php:1875
+#: includes/class-backend.php:1880
 msgid "Single selection (choose 1 only)"
 msgstr ""
 
-#: includes/class-backend.php:1880
+#: includes/class-backend.php:1885
 msgid "Checked all"
 msgstr ""
 
-#: includes/class-backend.php:1884
+#: includes/class-backend.php:1889
 msgid "Checked all by default."
 msgstr ""
 
-#: includes/class-backend.php:1897
+#: includes/class-backend.php:1902
 msgid "Default: use default quantity; Custom: allow buyer to change quantity; Sync: sync with main product quantity."
 msgstr ""
 
-#: includes/class-backend.php:1917
+#: includes/class-backend.php:1922
 msgid "Displaying"
 msgstr ""
 
-#: includes/class-backend.php:1920
+#: includes/class-backend.php:1925
 msgid "Overwrite the default displaying settings"
 msgstr ""
 
-#: includes/class-backend.php:1927
-#: includes/class-backend.php:1947
-#: includes/class-backend.php:1963
-#: includes/class-backend.php:1973
+#: includes/class-backend.php:1932
+#: includes/class-backend.php:1952
+#: includes/class-backend.php:1968
+#: includes/class-backend.php:1978
 msgid "Unset (default setting)"
 msgstr ""
 
-#: includes/class-backend.php:2114
+#: includes/class-backend.php:2119
 msgid "Update"
 msgstr ""
 
-#: includes/class-backend.php:2115
+#: includes/class-backend.php:2120
 msgid "* All selected products will be replaced after pressing Update!"
 msgstr ""
 
-#: includes/class-backend.php:2162
+#: includes/class-backend.php:2167
 msgid "Bought together"
 msgstr ""
 
-#: includes/class-backend.php:2163
+#: includes/class-backend.php:2168
 msgid "With associated products"
 msgstr ""
 
-#: includes/class-backend.php:2164
+#: includes/class-backend.php:2169
 msgid "Without associated products"
 msgstr ""
 
@@ -1165,49 +1165,44 @@ msgid "None (hide it)"
 msgstr ""
 
 #. translators: product name
-#: includes/class-woobt.php:372
-#: includes/class-woobt.php:386
-#: includes/class-woobt.php:394
-#: includes/class-woobt.php:403
-#: includes/class-woobt.php:409
-#: includes/class-woobt.php:417
-#: includes/class-woobt.php:426
-#: includes/class-woobt.php:432
-#: includes/class-woobt.php:441
-#: includes/class-woobt.php:448
-#: includes/class-woobt.php:454
-#: includes/class-woobt.php:469
-#: includes/class-woobt.php:476
-#: includes/class-woobt.php:483
-#: includes/class-woobt.php:498
+#: includes/class-woobt.php:370
+#: includes/class-woobt.php:384
+#: includes/class-woobt.php:391
+#: includes/class-woobt.php:400
+#: includes/class-woobt.php:407
+#: includes/class-woobt.php:413
+#: includes/class-woobt.php:428
+#: includes/class-woobt.php:435
+#: includes/class-woobt.php:442
+#: includes/class-woobt.php:451
 msgid "You cannot add this product to the cart."
 msgstr ""
 
-#: includes/class-woobt.php:385
+#: includes/class-woobt.php:383
 msgid "One of the associated products is unavailable."
 msgstr ""
 
 #. translators: product name
-#: includes/class-woobt.php:440
+#: includes/class-woobt.php:399
 #, php-format
 msgid "\"%s\" is un-purchasable."
 msgstr ""
 
 #. translators: product name
-#: includes/class-woobt.php:447
+#: includes/class-woobt.php:406
 #, php-format
 msgid "You cannot add another \"%s\" to the cart."
 msgstr ""
 
 #. translators: product name
-#: includes/class-woobt.php:468
+#: includes/class-woobt.php:427
 #, php-format
 msgid "\"%s\" does not reach the minimum quantity."
 msgstr ""
 
 #. translators: product name
-#: includes/class-woobt.php:475
-#: includes/class-woobt.php:482
+#: includes/class-woobt.php:434
+#: includes/class-woobt.php:441
 #, php-format
 msgid "\"%s\" passes the maximum quantity."
 msgstr ""

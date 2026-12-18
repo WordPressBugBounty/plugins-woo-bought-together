@@ -15,6 +15,10 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
         }
 
         function enqueue_scripts() {
+            if ( ! current_user_can( 'manage_options' ) ) {
+                return;
+            }
+
             wp_enqueue_style( 'wpc-dashboard', WPC_CORE_URI . 'assets/css/dashboard.css', [], WPC_CORE_VERSION );
             wp_enqueue_script( 'wpc-dashboard', WPC_CORE_URI . 'assets/js/dashboard.js', [
                     'jquery',
@@ -129,8 +133,8 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
         }
 
         function ajax_get_plugins() {
-            if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_dashboard' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_dashboard' ) || ! current_user_can( 'manage_options' ) ) {
+                wp_die( 'Permissions check failed!', 403 );
             }
 
             if ( false === ( $plugins_arr = get_transient( 'wpclever_plugins' ) ) ) {
@@ -211,8 +215,8 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
         }
 
         function ajax_get_suggestion() {
-            if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_dashboard' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_dashboard' ) || ! current_user_can( 'manage_options' ) ) {
+                wp_die( 'Permissions check failed!', 403 );
             }
 
             $get_suggestion = '';
@@ -286,13 +290,50 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
             wp_die();
         }
 
+        protected function is_allowed_option_key( $key ) {
+            $key = sanitize_key( (string) $key );
+
+            if ( '' === $key ) {
+                return false;
+            }
+
+            // Match WPC plugin option naming convention: 5-char prefix (wpc.._ or woo.._) followed by option suffix.
+            $allowed = (bool) preg_match( '/^(?:wpc|woo)[a-z0-9]{2}_[a-z0-9_]+$/', $key );
+
+            return (bool) apply_filters( 'wpc_is_allowed_option_key', $allowed, $key );
+        }
+
+        protected function sanitize_imported_data( $data ) {
+            if ( ! is_array( $data ) ) {
+                return wp_kses_post( (string) $data );
+            }
+
+            $clean = [];
+
+            foreach ( $data as $k => $v ) {
+                $clean_key = is_int( $k ) ? $k : sanitize_key( (string) $k );
+
+                if ( '' === $clean_key && ! is_int( $clean_key ) ) {
+                    continue;
+                }
+
+                $clean[ $clean_key ] = is_array( $v ) ? $this->sanitize_imported_data( $v ) : wp_kses_post( (string) $v );
+            }
+
+            return $clean;
+        }
+
         function ajax_export() {
             if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_dashboard' ) || ! current_user_can( 'manage_options' ) ) {
-                die( 'Permissions check failed!' );
+                wp_die( 'Permissions check failed!', 403 );
             }
 
             $key  = sanitize_key( wp_unslash( $_POST['key'] ?? '' ) );
             $name = sanitize_text_field( wp_unslash( $_POST['name'] ?? 'settings' ) );
+
+            if ( ! $this->is_allowed_option_key( $key ) ) {
+                wp_die( 'Invalid option key!', 403 );
+            }
 
             if ( ! empty( $key ) && ( $settings = get_option( $key ) ) ) {
                 unset( $settings['_last_saved'] );
@@ -309,17 +350,28 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
 
         function ajax_import() {
             if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_dashboard' ) || ! current_user_can( 'manage_options' ) ) {
-                die( 'Permissions check failed!' );
+                wp_die( 'Permissions check failed!', 403 );
             }
 
-            $key      = sanitize_key( wp_unslash( $_POST['key'] ?? '' ) );
-            $settings = sanitize_textarea_field( wp_unslash( $_POST['settings'] ?? '' ) );
+            $key          = sanitize_key( wp_unslash( $_POST['key'] ?? '' ) );
+            $raw_settings = isset( $_POST['settings'] ) ? (string) wp_unslash( $_POST['settings'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-            if ( ! empty( $key ) && get_option( $key ) ) {
-                $json_settings = json_decode( stripcslashes( $settings ), true );
+            if ( ! $this->is_allowed_option_key( $key ) ) {
+                wp_die( 'Invalid option key!', 403 );
+            }
 
-                if ( json_last_error() === JSON_ERROR_NONE ) {
-                    update_option( $key, $json_settings );
+            if ( ! empty( $key ) && ( false !== get_option( $key, false ) ) ) {
+                $json_settings = json_decode( $raw_settings, true );
+
+                if ( json_last_error() !== JSON_ERROR_NONE ) {
+                    $json_settings = json_decode( stripcslashes( $raw_settings ), true );
+                }
+
+                if ( json_last_error() === JSON_ERROR_NONE && is_array( $json_settings ) ) {
+                    $clean_settings = $this->sanitize_imported_data( $json_settings );
+                    $clean_settings = sanitize_option( $key, $clean_settings );
+
+                    update_option( $key, $clean_settings );
 
                     wp_die( 'Imported!' );
                 } else {

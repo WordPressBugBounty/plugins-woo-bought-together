@@ -50,12 +50,19 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
                 include_once ABSPATH . 'wp-admin/includes/plugin-install.php';
             }
 
-            if ( isset( $_GET['action'], $_GET['plugin'], $_GET['_wpnonce'] ) && ( $_GET['action'] === 'activate' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'activate-plugin_' . sanitize_text_field( wp_unslash( $_GET['plugin'] ) ) ) ) {
-                activate_plugin( sanitize_text_field( wp_unslash( $_GET['plugin'] ?? '' ) ), '', false, true );
-            }
+            if ( isset( $_GET['action'], $_GET['plugin'], $_GET['_wpnonce'] ) ) {
+                $action = sanitize_key( wp_unslash( $_GET['action'] ) );
+                $plugin = plugin_basename( sanitize_text_field( wp_unslash( $_GET['plugin'] ) ) );
 
-            if ( isset( $_GET['action'], $_GET['plugin'], $_GET['_wpnonce'] ) && ( $_GET['action'] === 'deactivate' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'deactivate-plugin_' . sanitize_text_field( wp_unslash( $_GET['plugin'] ) ) ) ) {
-                deactivate_plugins( sanitize_text_field( wp_unslash( $_GET['plugin'] ?? '' ) ) );
+                if ( 0 === validate_file( $plugin ) ) {
+                    if ( ( 'activate' === $action ) && current_user_can( 'activate_plugin', $plugin ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'activate-plugin_' . $plugin ) ) {
+                        activate_plugin( $plugin, '', false, true );
+                    }
+
+                    if ( ( 'deactivate' === $action ) && current_user_can( 'deactivate_plugin', $plugin ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'deactivate-plugin_' . $plugin ) ) {
+                        deactivate_plugins( $plugin );
+                    }
+                }
             }
             ?>
             <div class="wpclever_page wrap">
@@ -79,8 +86,8 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
         }
 
         function ajax_get_essential_kit() {
-            if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_kit' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['security'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['security'] ) ), 'wpc_kit' ) || ! current_user_can( 'manage_options' ) ) {
+                wp_die( 'Permissions check failed!', 403 );
             }
 
             if ( false === ( $plugins_arr = get_transient( 'wpclever_plugins' ) ) ) {

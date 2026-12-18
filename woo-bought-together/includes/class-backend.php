@@ -1311,6 +1311,11 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                     'name__like' => sanitize_text_field( wp_unslash( $_REQUEST['q'] ?? '' ) ),
             ];
 
+            // Only allow taxonomies attached to products
+            if ( empty( $args['taxonomy'] ) || ! is_object_in_taxonomy( 'product', $args['taxonomy'] ) ) {
+                wp_send_json( [] );
+            }
+
             $terms = get_terms( $args );
 
             if ( count( $terms ) ) {
