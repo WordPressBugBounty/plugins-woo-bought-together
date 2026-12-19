@@ -3,9 +3,9 @@ Contributors: wpclever
 Donate link: https://wpclever.net
 Tags: woocommerce, wpc, upsells, related, bought together
 Tested up to: 7.2
-Stable tag: 8.0.7
+Stable tag: 8.0.8
 License: GPLv2 or later
-License URI: http://www.gnu.org/licenses/gpl-2.0.html
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 WPC Frequently Bought Together helps you increase your sales with personalized product recommendations.
 
@@ -72,6 +72,10 @@ Please try other plugins from us:
 4. When adding/editing the product, you can choose the "Bought Together" tab, then add some products with the new price
 
 == Changelog ==
+
+= 8.0.8 =
+* Fixed: Re-initialization loop and compatibility issue with WPC Variations Radio Buttons on variable products
+* Updated: Compatible with WP 7.2 & Woo 11.4
 
 = 8.0.7 =
 * Fixed: Security - validated submitted woobt_ids items (IDs and keys) against server-side allowed items in default-items mode, restricted Smart Rule price lookups to rules matching the product/variation, and prevented unauthorized items from being stored or restored in cart/order-again flows (reported by Faizan Khan, realf4izan.cv)

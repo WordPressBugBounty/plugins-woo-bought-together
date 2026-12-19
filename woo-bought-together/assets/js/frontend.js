@@ -114,6 +114,10 @@
             $('.product_weight, .woocommerce-product-attributes-item--weight .woocommerce-product-attributes-item__value').html($wrap.attr('data-product-weight'));
             $('.product_dimensions, .woocommerce-product-attributes-item--dimensions .woocommerce-product-attributes-item__value').html($wrap.attr('data-product-dimensions'));
         } else {
+            if (variations.closest('.woosb-product').length || variations.closest('.woosg-product').length || variations.closest('.woofs-product').length) {
+                return;
+            }
+
             var pid = variations.closest('.variations_form').attr('data-product_id');
 
             $wrap = $('.woobt-wrap-' + pid);
@@ -166,7 +170,9 @@
             }
         }
 
-        woobt_init($wrap);
+        if ($wrap.length) {
+            woobt_init($wrap);
+        }
     });
 
     $(document).on('found_variation', function (e, t) {
@@ -653,9 +659,13 @@
 })(jQuery);
 
 function woobt_init($wrap) {
+    if (!$wrap || !$wrap.length) {
+        return;
+    }
+
     // has placeholder for variable product
     if ($wrap.data('variable') === undefined) {
-        $wrap.data('variable', $wrap.html());
+        $wrap.data('variable', woobt_save_variable_html($wrap));
     }
 
     if ($wrap.find('.woobt-products').length) {
@@ -669,7 +679,39 @@ function woobt_init($wrap) {
         }
     }
 
-    jQuery(document).trigger('woobt_init', [$wrap]);
+    if (!$wrap.data('woobt-init-triggering')) {
+        $wrap.data('woobt-init-triggering', true);
+
+        try {
+            jQuery(document).trigger('woobt_init', [$wrap]);
+        } finally {
+            $wrap.data('woobt-init-triggering', false);
+        }
+    }
+}
+
+function woobt_save_variable_html($wrap) {
+    if (!$wrap.find('.dd-container, .select2-container, .woovr-variations-initialized').length) {
+        return $wrap.html();
+    }
+
+    var $clone = $wrap.clone();
+
+    // Restore original select elements if ddslick was already initialized
+    $wrap.find('.dd-container').each(function (index) {
+        var ddslick_data = jQuery(this).data('ddslick');
+
+        if (ddslick_data && ddslick_data.original) {
+            $clone.find('.dd-container').eq(index).replaceWith(ddslick_data.original.clone());
+        }
+    });
+
+    // Clean select2 and woovr initialization artifacts
+    $clone.find('.select2-container').remove();
+    $clone.find('select.select2-hidden-accessible').removeClass('select2-hidden-accessible').removeAttr('data-select2-id').find('option').removeAttr('data-select2-id');
+    $clone.find('.woovr-variations').removeClass('woovr-variations-initialized woovr-variations-ddslick-initialized woovr-variations-ddslick-checked-desc');
+
+    return $clone.html();
 }
 
 function woobt_carousel($wrap) {
