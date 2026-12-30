@@ -41,7 +41,7 @@
         $('body').on('click', '.wpclever_plugins_search_btn', function (e) {
             e.preventDefault();
             $('.wpclever_plugins_order').hide();
-            $('.wpclever_plugins_search').show().find('.wpclever_plugins_search_input').val('').focus();
+            $('.wpclever_plugins_search').prop('hidden', false).find('.wpclever_plugins_search_input').val('').focus();
             // Reset filter
             $('.wpclever_plugins_wrapper .item').show();
         });
@@ -49,7 +49,7 @@
         // Close search
         $('body').on('click', '.wpclever_plugins_search_close', function (e) {
             e.preventDefault();
-            $('.wpclever_plugins_search').hide();
+            $('.wpclever_plugins_search').prop('hidden', true);
             $('.wpclever_plugins_order').show();
             // Reset filter
             $('.wpclever_plugins_wrapper .item').show();
@@ -94,7 +94,7 @@
 
             $('#wpclever_export').dialog({
                 minWidth: 460, title: 'Import / Export', modal: true, dialogClass: 'wpc-dialog', open: function () {
-                    $('.ui-widget-overlay').bind('click', function () {
+                    $('.ui-widget-overlay').off('click.wpcExport').on('click.wpcExport', function () {
                         $('#wpclever_export').dialog('close');
                     });
                 },
@@ -113,11 +113,12 @@
             if (confirm('Are you sure?')) {
                 var $btn = $(this);
                 var key = $btn.data('key');
-                var settings = $('.wpclever_export_data[data-key="' + key + '"]').val();
+                var $textarea = $('#wpclever_export_data');
+                var settings = $textarea.val();
 
                 if (!wpc_valid_json(settings)) {
                     alert('The data is not in the correct format. Please check again!');
-                    $('.wpclever_export_data[data-key="' + key + '"]').focus();
+                    $textarea.focus();
                 } else {
                     $btn.addClass('disabled');
 

@@ -663,9 +663,13 @@ function woobt_init($wrap) {
         return;
     }
 
-    // has placeholder for variable product
+    // Only snapshot initial wrapper HTML when the main product is variable
     if ($wrap.data('variable') === undefined) {
-        $wrap.data('variable', woobt_save_variable_html($wrap));
+        var main_type = $wrap.find('.woobt-products').attr('data-product-type');
+
+        if (($wrap.attr('data-product-id') === '0') || (main_type === 'variable') || (main_type === 'variable-subscription')) {
+            $wrap.data('variable', woobt_save_variable_html($wrap));
+        }
     }
 
     if ($wrap.find('.woobt-products').length) {
@@ -715,7 +719,7 @@ function woobt_save_variable_html($wrap) {
 }
 
 function woobt_carousel($wrap) {
-    if ($wrap.find('[class*="woobt-products-layout-carousel"]').length) {
+    if ($wrap.find('[class*="woobt-products-layout-carousel"]').length && (typeof jQuery.fn.slick === 'function')) {
         let slides = 2;
         let carousel = JSON.parse(woobt_vars.carousel_params);
         let $products = $wrap.find('[class*="woobt-products-layout-carousel"]');
@@ -809,8 +813,9 @@ function woobt_check_ready($wrap) {
     });
 
     if (is_selection) {
+        var safe_selection_name = jQuery('<div>').text(selection_name).html();
         $btn.addClass('woobt-disabled woobt-selection');
-        $alert.html(woobt_vars.alert_selection.replace('[name]', '<strong>' + selection_name + '</strong>')).slideDown();
+        $alert.html(woobt_vars.alert_selection.replace('[name]', '<strong>' + safe_selection_name + '</strong>')).slideDown();
     } else {
         $btn.removeClass('woobt-disabled woobt-selection');
         $alert.html('').slideUp();

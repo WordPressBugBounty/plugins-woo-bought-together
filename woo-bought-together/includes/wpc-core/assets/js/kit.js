@@ -45,7 +45,7 @@
     $('body').on('click', '.wpclever_kit_search_btn', function(e) {
       e.preventDefault();
       $('.wpclever_kit_order').hide();
-      $('.wpclever_kit_search').show().find('.wpclever_kit_search_input').val('').focus();
+      $('.wpclever_kit_search').prop('hidden', false).find('.wpclever_kit_search_input').val('').focus();
       // Reset filter
       $('.wpclever_essential_kit_wrapper .wpc-plugin-card').show();
     });
@@ -53,7 +53,7 @@
     // Close search
     $('body').on('click', '.wpclever_kit_search_close', function(e) {
       e.preventDefault();
-      $('.wpclever_kit_search').hide();
+      $('.wpclever_kit_search').prop('hidden', true);
       $('.wpclever_kit_order').show();
       // Reset filter
       $('.wpclever_essential_kit_wrapper .wpc-plugin-card').show();

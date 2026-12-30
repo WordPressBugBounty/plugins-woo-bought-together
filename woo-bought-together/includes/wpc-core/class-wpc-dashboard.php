@@ -121,7 +121,7 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                             <a href="#" class="wpclever_plugins_order_a" data-o="u">last updated</a> |
                             <a href="#" class="wpclever_plugins_search_btn" title="Search"><span class="dashicons dashicons-search"></span></a>
                         </span>
-                        <span class="wpclever_plugins_search" style="display:none">
+                        <span class="wpclever_plugins_search" hidden>
                             <input type="text" class="wpclever_plugins_search_input" placeholder="Search plugins…" />
                             <a href="#" class="wpclever_plugins_search_close" title="Close">&times;</a>
                         </span>
@@ -176,7 +176,7 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                             }
 
                             $plugins_arr[] = [
-                                    'slug'              => isset( $pl['slug'] ) ? (string) $pl['slug'] : '',
+                                    'slug'              => isset( $pl['slug'] ) ? sanitize_key( (string) $pl['slug'] ) : '',
                                     'name'              => isset( $pl['name'] ) ? (string) $pl['name'] : '',
                                     'version'           => isset( $pl['version'] ) ? (string) $pl['version'] : '',
                                     'downloaded'        => isset( $pl['downloaded'] ) ? (int) $pl['downloaded'] : 0,
@@ -200,11 +200,19 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                 $i = 1;
 
                 foreach ( $plugins_arr as $pl ) {
-                    if ( ! str_contains( $pl['name'], 'WPC' ) ) {
+                    if ( ! isset( $pl['name'] ) || ! str_contains( (string) $pl['name'], 'WPC' ) ) {
                         continue;
                     }
 
-                    echo '<div class="item" data-p="' . esc_attr( $pl['active_installs'] ?? 0 ) . '" data-u="' . esc_attr( $pl['last_updated'] ?? 0 ) . '" data-d="' . esc_attr( $pl['downloaded'] ?? 0 ) . '"><a class="thickbox" href="' . esc_url( network_admin_url( 'plugin-install.php?tab=plugin-information&amp;plugin=' . $pl['slug'] . '&amp;TB_iframe=true&amp;width=600&amp;height=550' ) ) . '" title="' . esc_attr( $pl['name'] ) . '"><span class="num">' . esc_html( $i ) . '</span><span class="title">' . esc_html( $pl['name'] ) . '</span><span class="info">' . esc_html( 'Version ' . $pl['version'] . ( isset( $pl['last_updated'] ) ? ' - Last updated: ' . wp_date( 'M j, Y', $pl['last_updated'] ) : '' ) ) . '</span></a></div>';
+                    $pl_slug = sanitize_key( (string) ( $pl['slug'] ?? '' ) );
+
+                    if ( '' === $pl_slug ) {
+                        continue;
+                    }
+
+                    $details_url = network_admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $pl_slug ) . '&TB_iframe=true&width=600&height=550' );
+
+                    echo '<div class="item" data-p="' . esc_attr( $pl['active_installs'] ?? 0 ) . '" data-u="' . esc_attr( $pl['last_updated'] ?? 0 ) . '" data-d="' . esc_attr( $pl['downloaded'] ?? 0 ) . '"><a class="thickbox" href="' . esc_url( $details_url ) . '" title="' . esc_attr( $pl['name'] ) . '"><span class="num">' . esc_html( $i ) . '</span><span class="title">' . esc_html( $pl['name'] ) . '</span><span class="info">' . esc_html( 'Version ' . ( $pl['version'] ?? '' ) . ( ! empty( $pl['last_updated'] ) ? ' - Last updated: ' . wp_date( 'M j, Y', (int) $pl['last_updated'] ) : '' ) ) . '</span></a></div>';
                     $i ++;
                 }
             } else {
@@ -259,7 +267,7 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                             }
 
                             $plugins_arr[] = [
-                                    'slug'              => isset( $pl['slug'] ) ? (string) $pl['slug'] : '',
+                                    'slug'              => isset( $pl['slug'] ) ? sanitize_key( (string) $pl['slug'] ) : '',
                                     'name'              => isset( $pl['name'] ) ? (string) $pl['name'] : '',
                                     'version'           => isset( $pl['version'] ) ? (string) $pl['version'] : '',
                                     'downloaded'        => isset( $pl['downloaded'] ) ? (int) $pl['downloaded'] : 0,
@@ -281,7 +289,13 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                 $plugins_arr = array_slice( $plugins_arr, 0, 5 );
 
                 foreach ( $plugins_arr as $sg ) {
-                    $get_suggestion .= '<div><a href="' . esc_url( 'https://wordpress.org/plugins/' . $sg['slug'] . '/' ) . '" target="_blank">' . esc_html( $sg['name'] ) . '</a> - ' . esc_html( $sg['short_description'] ) . '</div>';
+                    $sg_slug = sanitize_key( (string) ( $sg['slug'] ?? '' ) );
+
+                    if ( '' === $sg_slug ) {
+                        continue;
+                    }
+
+                    $get_suggestion .= '<div><a href="' . esc_url( 'https://wordpress.org/plugins/' . rawurlencode( $sg_slug ) . '/' ) . '" target="_blank">' . esc_html( $sg['name'] ?? '' ) . '</a> - ' . esc_html( $sg['short_description'] ?? '' ) . '</div>';
                 }
             }
 
@@ -299,6 +313,16 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
 
             // Match WPC plugin option naming convention: 5-char prefix (wpc.._ or woo.._) followed by option suffix.
             $allowed = (bool) preg_match( '/^(?:wpc|woo)[a-z0-9]{2}_[a-z0-9_]+$/', $key );
+
+            // Block sensitive secret/key/token/hash options, internal version/log/analytics options, and ephemeral user/session entries.
+            if ( $allowed ) {
+                if (
+                        preg_match( '/(?:^|_)(?:secret|key|keys|token|tokens|hash|hashes|password|pass|salt|nonce|auth|version|logs?|analytics|counter|time|installed|migrated)(?:_|$)/', $key ) ||
+                        preg_match( '/^(?:woosw|woosc|wpcss)_(?:list|cart|name|collabable)_/', $key )
+                ) {
+                    $allowed = false;
+                }
+            }
 
             return (bool) apply_filters( 'wpc_is_allowed_option_key', $allowed, $key );
         }
@@ -335,17 +359,18 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                 wp_die( 'Invalid option key!', 403 );
             }
 
-            if ( ! empty( $key ) && ( $settings = get_option( $key ) ) ) {
-                unset( $settings['_last_saved'] );
-                unset( $settings['_last_saved_by'] );
+            $settings = ! empty( $key ) ? get_option( $key, false ) : false;
 
-                echo '<textarea class="wpclever_export_data" id="wpclever_export_data" style="width: 100%; height: 200px; margin-bottom: 10px;" data-key="' . esc_attr( $key ) . '">' . esc_textarea( wp_json_encode( $settings, JSON_PRETTY_PRINT ) ) . '</textarea>';
-                echo '<div style="display: flex; align-items: center"><button class="button button-primary wpclever_import" data-key="' . esc_attr( $key ) . '">Update</button>';
-                echo '<span style="color: #ff4f3b; font-size: 10px; margin-left: 10px">' . sprintf( '* Current %s will be replaced after pressing Update!', esc_html( $name ) ) . '</span>';
+            if ( is_array( $settings ) ) {
+                unset( $settings['_last_saved'], $settings['_last_saved_by'] );
+
+                echo '<textarea class="wpclever_export_data" id="wpclever_export_data" data-key="' . esc_attr( $key ) . '">' . esc_textarea( wp_json_encode( $settings, JSON_PRETTY_PRINT ) ) . '</textarea>';
+                echo '<div class="wpclever_export_actions"><button class="button button-primary wpclever_import" data-key="' . esc_attr( $key ) . '">Update</button>';
+                echo '<span class="wpclever_export_note">' . sprintf( '* Current %s will be replaced after pressing Update!', esc_html( $name ) ) . '</span>';
                 echo '</div>';
-
-                wp_die();
             }
+
+            wp_die();
         }
 
         function ajax_import() {
@@ -360,7 +385,9 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                 wp_die( 'Invalid option key!', 403 );
             }
 
-            if ( ! empty( $key ) && ( false !== get_option( $key, false ) ) ) {
+            $existing = ! empty( $key ) ? get_option( $key, false ) : false;
+
+            if ( is_array( $existing ) ) {
                 $json_settings = json_decode( $raw_settings, true );
 
                 if ( json_last_error() !== JSON_ERROR_NONE ) {
@@ -368,16 +395,20 @@ if ( ! class_exists( 'WPCleverDashboard' ) ) {
                 }
 
                 if ( json_last_error() === JSON_ERROR_NONE && is_array( $json_settings ) ) {
-                    $clean_settings = $this->sanitize_imported_data( $json_settings );
-                    $clean_settings = sanitize_option( $key, $clean_settings );
+                    $clean_settings                   = $this->sanitize_imported_data( $json_settings );
+                    $clean_settings['_last_saved']    = current_time( 'timestamp' );
+                    $clean_settings['_last_saved_by'] = get_current_user_id();
+                    $clean_settings                   = sanitize_option( $key, $clean_settings );
 
                     update_option( $key, $clean_settings );
 
                     wp_die( 'Imported!' );
                 } else {
-                    wp_die( 'JSON Error!' );
+                    wp_die( 'JSON Error!', 400 );
                 }
             }
+
+            wp_die( 'Invalid target option!', 400 );
         }
     }
 

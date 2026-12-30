@@ -87,6 +87,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
 
         function admin_menu_content() {
             add_thickbox();
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only admin tab navigation parameter.
             $active_tab = sanitize_key( wp_unslash( $_GET['tab'] ?? 'settings' ) );
             ?>
             <div class="wpclever_settings_page wrap">
@@ -476,7 +477,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                                                 <option value="no" <?php selected( $change_price, 'no' ); ?>><?php esc_html_e( 'No', 'woo-bought-together' ); ?></option>
                                             </select> </label> <label>
                                             <input type="text" name="woobt_settings[change_price_custom]"
-                                                   value="<?php echo WPCleverWoobt_Helper()->get_setting( 'change_price_custom', '.summary > .price' ); ?>"
+                                                   value="<?php echo esc_attr( WPCleverWoobt_Helper()->get_setting( 'change_price_custom', '.summary > .price' ) ); ?>"
                                                    placeholder=".summary > .price"
                                                    class="woobt_change_price_custom"/>
                                         </label>
@@ -735,11 +736,11 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
 
                                     <?php
                                     echo '<p>';
-                                    $num   = absint( wp_unslash( $_GET['num'] ?? 50 ) );
-                                    $paged = absint( wp_unslash( $_GET['paged'] ?? 1 ) );
 
-                                    if ( isset( $_GET['act'] ) && ( $_GET['act'] === 'migrate' ) ) {
-                                        $args = [
+                                    if ( isset( $_GET['act'] ) && ( sanitize_key( wp_unslash( $_GET['act'] ) ) === 'migrate' ) && current_user_can( 'manage_options' ) && isset( $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_wpnonce'] ) ), 'woobt_migrate' ) ) {
+                                        $num   = max( 1, absint( wp_unslash( $_GET['num'] ?? 50 ) ) );
+                                        $paged = max( 1, absint( wp_unslash( $_GET['paged'] ?? 1 ) ) );
+                                        $args  = [
                                                 'post_type'      => 'product',
                                                 'posts_per_page' => $num,
                                                 'paged'          => $paged,
@@ -768,7 +769,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
 
                                                         if ( $item_product = wc_get_product( $item_id ) ) {
                                                             $item_sku   = $item_product->get_sku();
-                                                            $item_price = $item_data[1] ?? '100%';
+                                                            $item_price = WPCleverWoobt_Helper()->format_price( $item_data[1] ?? '100%' );
                                                             $item_qty   = (float) ( $item_data[2] ?? 1 );
 
                                                             $new_items[ $item_key ] = [
@@ -784,23 +785,29 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                                                 }
                                             }
 
-                                            echo '<span style="color: #2271b1; font-weight: 700">' . esc_html__( 'Migrating...', 'woo-bought-together' ) . '</span>';
+                                            $next_url = add_query_arg( [
+                                                    'page'     => 'wpclever-woobt',
+                                                    'tab'      => 'tools',
+                                                    'act'      => 'migrate',
+                                                    'num'      => $num,
+                                                    'paged'    => $paged + 1,
+                                                    '_wpnonce' => wp_create_nonce( 'woobt_migrate' ),
+                                            ], admin_url( 'admin.php' ) );
+
+                                            echo '<span class="woobt-migrate-status woobt-migrating" data-redirect="' . esc_url( $next_url ) . '">' . esc_html__( 'Migrating...', 'woo-bought-together' ) . '</span>';
                                             echo '<p class="description">' . esc_html__( 'Please wait until it has finished!', 'woo-bought-together' ) . '</p>';
-                                            ?>
-                                            <script type="text/javascript">
-                                                (function ($) {
-                                                    $(function () {
-                                                        setTimeout(function () {
-                                                            window.location.href = '<?php echo admin_url( 'admin.php?page=wpclever-woobt&tab=tools&act=migrate&num=' . $num . '&paged=' . ( $paged + 1 ) ); ?>';
-                                                        }, 1000);
-                                                    });
-                                                })(jQuery);
-                                            </script>
-                                        <?php } else {
-                                            echo '<span style="color: #2271b1; font-weight: 700">' . esc_html__( 'Finished!', 'woo-bought-together' ) . '</span>';
+                                        } else {
+                                            echo '<span class="woobt-migrate-status">' . esc_html__( 'Finished!', 'woo-bought-together' ) . '</span>';
                                         }
                                     } else {
-                                        echo '<a class="button btn" href="' . esc_url( admin_url( 'admin.php?page=wpclever-woobt&tab=tools&act=migrate' ) ) . '">' . esc_html__( 'Migrate', 'woo-bought-together' ) . '</a>';
+                                        $migrate_url = add_query_arg( [
+                                                'page'     => 'wpclever-woobt',
+                                                'tab'      => 'tools',
+                                                'act'      => 'migrate',
+                                                '_wpnonce' => wp_create_nonce( 'woobt_migrate' ),
+                                        ], admin_url( 'admin.php' ) );
+
+                                        echo '<a class="button btn" href="' . esc_url( $migrate_url ) . '">' . esc_html__( 'Migrate', 'woo-bought-together' ) . '</a>';
                                     }
                                     echo '</p>';
                                     ?>
@@ -886,7 +893,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                             <div class="wpclever_submit">
                                 <?php
                                 $log = $name . '_settings';
-                                echo '<input type="hidden" name="' . $log . '[version]" value="' . esc_attr( WOOBT_VERSION ) . '"/>';
+                                echo '<input type="hidden" name="' . esc_attr( $log . '[version]' ) . '" value="' . esc_attr( WOOBT_VERSION ) . '"/>';
                                 settings_fields( $name );
                                 submit_button( '', 'primary', 'submit', false );
 
@@ -1265,16 +1272,21 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                 die( 'Permissions check failed!' );
             }
 
-            $rule      = [];
-            $name      = sanitize_key( wp_unslash( $_POST['name'] ?? 'woobt_rules' ) );
-            $rule_data = wp_unslash( $_POST['rule_data'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+            $rule = [];
+            $name = sanitize_key( wp_unslash( $_POST['name'] ?? 'woobt_rules' ) );
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Serialized rule form query string is parsed via parse_str() and sanitized recursively below.
+            $rule_data = isset( $_POST['rule_data'] ) && is_string( $_POST['rule_data'] ) ? wp_unslash( $_POST['rule_data'] ) : '';
 
             if ( ! empty( $rule_data ) ) {
                 $form_rule = [];
                 parse_str( $rule_data, $form_rule );
 
                 if ( isset( $form_rule[ $name ] ) && is_array( $form_rule[ $name ] ) ) {
-                    $rule = reset( $form_rule[ $name ] );
+                    $first_rule = reset( $form_rule[ $name ] );
+
+                    if ( is_array( $first_rule ) ) {
+                        $rule = WPCleverWoobt_Helper()->sanitize_array( map_deep( $first_rule, 'wp_kses_post' ) );
+                    }
                 }
             }
 
@@ -1358,7 +1370,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                 <td>
                     <label>
                         <input class="woobt_search_limit" type="number" name="woobt_settings[search_limit]"
-                               value="<?php echo WPCleverWoobt_Helper()->get_setting( 'search_limit', 10 ); ?>"/>
+                               value="<?php echo esc_attr( WPCleverWoobt_Helper()->get_setting( 'search_limit', 10 ) ); ?>"/>
                     </label>
                 </td>
             </tr>
@@ -1524,7 +1536,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
 
         function before_order_item_meta( $item_id, $item ) {
             if ( $parent_id = $item->get_meta( '_woobt_parent_id' ) ) {
-                echo sprintf( WPCleverWoobt_Helper()->localization( 'associated', /* translators: product name */ esc_html__( '(bought together %s)', 'woo-bought-together' ) ), esc_html( get_the_title( $parent_id ) ) );
+                echo wp_kses_post( sprintf( WPCleverWoobt_Helper()->localization( 'associated', /* translators: product name */ esc_html__( '(bought together %s)', 'woo-bought-together' ) ), esc_html( get_the_title( $parent_id ) ) ) );
             }
         }
 
@@ -1560,14 +1572,15 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
         }
 
         function ajax_get_search_results() {
-            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) || ( ! current_user_can( 'edit_products' ) && ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) ) {
+                wp_die( -1, 403 );
             }
 
-            $types         = WPCleverWoobt_Helper()->get_setting( 'search_types', [ 'all' ] );
-            $keyword       = esc_html( wp_unslash( $_POST['woobt_keyword'] ?? '' ) );
-            $id            = absint( wp_unslash( $_POST['woobt_id'] ?? '' ) );
-            $exclude_ids   = explode( ',', wp_unslash( $_POST['woobt_ids'] ?? '' ) );
+            $types         = (array) WPCleverWoobt_Helper()->get_setting( 'search_types', [ 'all' ] );
+            $keyword       = isset( $_POST['woobt_keyword'] ) ? sanitize_text_field( wp_unslash( $_POST['woobt_keyword'] ) ) : '';
+            $id            = absint( wp_unslash( $_POST['woobt_id'] ?? 0 ) );
+            $raw_ids       = isset( $_POST['woobt_ids'] ) ? sanitize_text_field( wp_unslash( $_POST['woobt_ids'] ) ) : '';
+            $exclude_ids   = array_filter( array_map( 'absint', explode( ',', $raw_ids ) ) );
             $exclude_ids[] = $id;
 
             if ( ( WPCleverWoobt_Helper()->get_setting( 'search_id', 'no' ) === 'yes' ) && is_numeric( $keyword ) ) {
@@ -1657,8 +1670,8 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
         }
 
         function ajax_add_text() {
-            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) || ( ! current_user_can( 'edit_products' ) && ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) ) {
+                wp_die( -1, 403 );
             }
 
             self::text_data_li();
@@ -1667,7 +1680,9 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
         }
 
         function product_data_li( $product, $price = '100%', $qty = 1, $search = false, $key = null ) {
-            if ( empty( $key ) || is_numeric( $key ) ) {
+            $key = ! empty( $key ) && ! is_numeric( $key ) ? sanitize_key( (string) $key ) : '';
+
+            if ( empty( $key ) ) {
                 $key = WPCleverWoobt_Helper()->generate_key();
             }
 
@@ -1684,34 +1699,58 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                 $qty  = (int) $qty;
             }
 
+            echo '<li class="' . esc_attr( trim( $product_class ) ) . '" data-id="' . esc_attr( $product_id ) . '">';
+            echo '<input type="hidden" name="' . esc_attr( 'woobt_ids[' . $key . '][id]' ) . '" value="' . esc_attr( $product_id ) . '"/>';
+            echo '<input type="hidden" name="' . esc_attr( 'woobt_ids[' . $key . '][sku]' ) . '" value="' . esc_attr( $product_sku ) . '"/>';
+            echo '<span class="woobt-move"></span>';
+            echo '<span class="price hint--right" aria-label="' . esc_attr__( 'Set a new price using a number (eg. "49") or percentage (eg. "90%" of original price)', 'woo-bought-together' ) . '"><input type="text" name="' . esc_attr( 'woobt_ids[' . $key . '][price]' ) . '" value="' . esc_attr( $price ) . '"/></span>';
+            echo '<span class="qty hint--right" aria-label="' . esc_attr__( 'Default quantity', 'woo-bought-together' ) . '"><input type="number" name="' . esc_attr( 'woobt_ids[' . $key . '][qty]' ) . '" value="' . esc_attr( $qty ) . '" step="' . esc_attr( $step ) . '"/></span>';
+            echo '<span class="img">' . $product->get_image( [ 30, 30 ] ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
+            echo '<span class="data">' . ( $product->get_status() === 'private' ? '<span class="info">private</span> ' : '' ) . '<span class="name">' . esc_html( wp_strip_all_tags( $product->get_name() ) ) . '</span> <span class="info">' . $product->get_price_html() . '</span></span> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
+            echo '<span class="type"><a href="' . esc_url( get_edit_post_link( $product_id ) ) . '" target="_blank">' . esc_html( $product->get_type() ) . '<br/>#' . esc_html( $product_id ) . '</a></span> ';
+
             if ( $search ) {
-                $remove_btn = '<span class="woobt-remove hint--left" aria-label="' . esc_html__( 'Add', 'woo-bought-together' ) . '">+</span>';
+                echo '<span class="woobt-remove hint--left" aria-label="' . esc_attr__( 'Add', 'woo-bought-together' ) . '">+</span>';
             } else {
-                $remove_btn = '<span class="woobt-remove hint--left" aria-label="' . esc_html__( 'Remove', 'woo-bought-together' ) . '">×</span>';
+                echo '<span class="woobt-remove hint--left" aria-label="' . esc_attr__( 'Remove', 'woo-bought-together' ) . '">×</span>';
             }
 
-            $hidden_input = '<input type="hidden" name="woobt_ids[' . $key . '][id]" value="' . $product_id . '"/><input type="hidden" name="woobt_ids[' . $key . '][sku]" value="' . $product_sku . '"/>';
-
-            echo '<li class="' . esc_attr( trim( $product_class ) ) . '" data-id="' . $product->get_id() . '">' . $hidden_input . '<span class="woobt-move"></span><span class="price hint--right" aria-label="' . esc_html__( 'Set a new price using a number (eg. "49") or percentage (eg. "90%" of original price)', 'woo-bought-together' ) . '"><input type="text" name="woobt_ids[' . $key . '][price]" value="' . $price . '"/></span><span class="qty hint--right" aria-label="' . esc_html__( 'Default quantity', 'woo-bought-together' ) . '"><input type="number" name="woobt_ids[' . $key . '][qty]" value="' . esc_attr( $qty ) . '" step="' . esc_attr( $step ) . '"/></span><span class="img">' . $product->get_image( [
-                            30,
-                            30
-                    ] ) . '</span><span class="data">' . ( $product->get_status() === 'private' ? '<span class="info">private</span> ' : '' ) . '<span class="name">' . wp_strip_all_tags( $product->get_name() ) . '</span> <span class="info">' . $product->get_price_html() . '</span></span> <span class="type"><a href="' . esc_url( get_edit_post_link( $product_id ) ) . '" target="_blank">' . $product->get_type() . '<br/>#' . $product->get_id() . '</a></span> ' . $remove_btn . '</li>';
+            echo '</li>';
         }
 
         function product_data_li_deleted( $product_id, $key ) {
-            $hidden_input = '<input type="hidden" name="woobt_ids[' . $key . '][id]" value="' . $product_id . '"/><input type="hidden" name="woobt_ids[' . $key . '][sku]" value=""/>';
-            echo '<li class="woobt-li-product woobt-item" data-id="' . esc_attr( $product_id ) . '">' . $hidden_input . '<span class="woobt-move"></span><span class="data"><span class="name">' . sprintf( /* translators: product ID */ esc_html__( 'Product ID %d does not exist.', 'woo-bought-together' ), $product_id ) . '</span></span><span class="woobt-remove hint--left" aria-label="' . esc_html__( 'Remove', 'woo-bought-together' ) . '">×</span></li>';
+            $key        = ! empty( $key ) && ! is_numeric( $key ) ? sanitize_key( (string) $key ) : WPCleverWoobt_Helper()->generate_key();
+            $product_id = absint( $product_id );
+
+            echo '<li class="woobt-li-product woobt-item" data-id="' . esc_attr( $product_id ) . '">';
+            echo '<input type="hidden" name="' . esc_attr( 'woobt_ids[' . $key . '][id]' ) . '" value="' . esc_attr( $product_id ) . '"/>';
+            echo '<input type="hidden" name="' . esc_attr( 'woobt_ids[' . $key . '][sku]' ) . '" value=""/>';
+            echo '<span class="woobt-move"></span>';
+            echo '<span class="data"><span class="name">' . sprintf( /* translators: product ID */ esc_html__( 'Product ID %d does not exist.', 'woo-bought-together' ), absint( $product_id ) ) . '</span></span>';
+            echo '<span class="woobt-remove hint--left" aria-label="' . esc_attr__( 'Remove', 'woo-bought-together' ) . '">×</span>';
+            echo '</li>';
         }
 
         function text_data_li( $data = [], $key = null ) {
-            if ( empty( $key ) || is_numeric( $key ) ) {
+            $key = ! empty( $key ) && ! is_numeric( $key ) ? sanitize_key( (string) $key ) : '';
+
+            if ( empty( $key ) ) {
                 $key = WPCleverWoobt_Helper()->generate_key();
             }
 
-            $data = array_merge( [ 'type' => 'h1', 'text' => '' ], $data );
-            $type = '<select name="woobt_ids[' . $key . '][type]"><option value="h1" ' . selected( $data['type'], 'h1', false ) . '>H1</option><option value="h2" ' . selected( $data['type'], 'h2', false ) . '>H2</option><option value="h3" ' . selected( $data['type'], 'h3', false ) . '>H3</option><option value="h4" ' . selected( $data['type'], 'h4', false ) . '>H4</option><option value="h5" ' . selected( $data['type'], 'h5', false ) . '>H5</option><option value="h6" ' . selected( $data['type'], 'h6', false ) . '>H6</option><option value="p" ' . selected( $data['type'], 'p', false ) . '>p</option><option value="span" ' . selected( $data['type'], 'span', false ) . '>span</option><option value="none" ' . selected( $data['type'], 'none', false ) . '>none</option></select>';
+            $data = array_merge( [ 'type' => 'h1', 'text' => '' ], (array) $data );
 
-            echo '<li class="woobt-li-text"><span class="woobt-move"></span><span class="tag">' . $type . '</span><span class="data"><input type="text" name="woobt_ids[' . $key . '][text]" value="' . esc_attr( $data['text'] ) . '"/></span><span class="woobt-remove hint--left" aria-label="' . esc_html__( 'Remove', 'woo-bought-together' ) . '">×</span></li>';
+            echo '<li class="woobt-li-text"><span class="woobt-move"></span><span class="tag"><select name="' . esc_attr( 'woobt_ids[' . $key . '][type]' ) . '">';
+            echo '<option value="h1" ' . selected( $data['type'], 'h1', false ) . '>H1</option>';
+            echo '<option value="h2" ' . selected( $data['type'], 'h2', false ) . '>H2</option>';
+            echo '<option value="h3" ' . selected( $data['type'], 'h3', false ) . '>H3</option>';
+            echo '<option value="h4" ' . selected( $data['type'], 'h4', false ) . '>H4</option>';
+            echo '<option value="h5" ' . selected( $data['type'], 'h5', false ) . '>H5</option>';
+            echo '<option value="h6" ' . selected( $data['type'], 'h6', false ) . '>H6</option>';
+            echo '<option value="p" ' . selected( $data['type'], 'p', false ) . '>p</option>';
+            echo '<option value="span" ' . selected( $data['type'], 'span', false ) . '>span</option>';
+            echo '<option value="none" ' . selected( $data['type'], 'none', false ) . '>none</option>';
+            echo '</select></span><span class="data"><input type="text" name="' . esc_attr( 'woobt_ids[' . $key . '][text]' ) . '" value="' . esc_attr( $data['text'] ) . '"/></span><span class="woobt-remove hint--left" aria-label="' . esc_attr__( 'Remove', 'woo-bought-together' ) . '">×</span></li>';
         }
 
         function product_data_tabs( $tabs ) {
@@ -1867,7 +1906,7 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
                             <label for="woobt_discount"></label><input id="woobt_discount" name="woobt_discount"
                                                                        type="number" min="0" max="100"
                                                                        step="0.0001" style="width: 50px"
-                                                                       value="<?php echo get_post_meta( $product_id, 'woobt_discount', true ); ?>"/>%
+                                                                       value="<?php echo esc_attr( get_post_meta( $product_id, 'woobt_discount', true ) ); ?>"/>%
                             <span class="woocommerce-help-tip"
                                   data-tip="<?php esc_attr_e( 'Discount for the main product when buying at least one product in this list.', 'woo-bought-together' ); ?>"></span>
                         </td>
@@ -2010,14 +2049,18 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
         }
 
         function process_product_meta( $post_id ) {
+            if ( ! isset( $_POST['woocommerce_meta_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['woocommerce_meta_nonce'] ) ), 'woocommerce_save_data' ) || ! current_user_can( 'edit_post', $post_id ) ) {
+                return;
+            }
+
             if ( isset( $_POST['woobt_disable'] ) ) {
                 update_post_meta( $post_id, 'woobt_disable', 'yes' );
             } else {
                 update_post_meta( $post_id, 'woobt_disable', 'no' );
             }
 
-            if ( isset( $_POST['woobt_ids'] ) ) {
-                update_post_meta( $post_id, 'woobt_ids', WPCleverWoobt_Helper()->sanitize_array( wp_unslash( $_POST['woobt_ids'] ?? '' ) ) );
+            if ( isset( $_POST['woobt_ids'] ) && is_array( $_POST['woobt_ids'] ) ) {
+                update_post_meta( $post_id, 'woobt_ids', WPCleverWoobt_Helper()->sanitize_array( map_deep( wp_unslash( $_POST['woobt_ids'] ), 'wp_kses_post' ) ) );
             } else {
                 delete_post_meta( $post_id, 'woobt_ids' );
             }
@@ -2093,26 +2136,27 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
             }
 
             if ( isset( $_POST['woobt_before_text'] ) ) {
-                update_post_meta( $post_id, 'woobt_before_text', sanitize_post_field( 'post_content', wp_unslash( $_POST['woobt_before_text'] ?? '' ), $post_id, 'display' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                update_post_meta( $post_id, 'woobt_before_text', wp_kses_post( wp_unslash( $_POST['woobt_before_text'] ) ) );
             }
 
             if ( isset( $_POST['woobt_after_text'] ) ) {
-                update_post_meta( $post_id, 'woobt_after_text', sanitize_post_field( 'post_content', wp_unslash( $_POST['woobt_after_text'] ?? '' ), $post_id, 'display' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                update_post_meta( $post_id, 'woobt_after_text', wp_kses_post( wp_unslash( $_POST['woobt_after_text'] ) ) );
             }
         }
 
         function ajax_import_export() {
-            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) || ! current_user_can( 'manage_options' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) || ( ! current_user_can( 'edit_products' ) && ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) ) {
+                wp_die( -1, 403 );
             }
 
-            $ids      = [];
-            $ids_arr  = [];
-            $ids_data = sanitize_post( wp_unslash( $_POST['ids'] ?? '' ) );
+            $ids     = [];
+            $ids_arr = [];
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Serialized form query string is parsed via parse_str() and sanitized recursively below.
+            $ids_data = isset( $_POST['ids'] ) && is_string( $_POST['ids'] ) ? wp_unslash( $_POST['ids'] ) : '';
             parse_str( $ids_data, $ids_arr );
 
             if ( isset( $ids_arr['woobt_ids'] ) && is_array( $ids_arr['woobt_ids'] ) ) {
-                $ids = $ids_arr['woobt_ids'];
+                $ids = WPCleverWoobt_Helper()->sanitize_array( map_deep( $ids_arr['woobt_ids'], 'wp_kses_post' ) );
             }
 
             echo '<textarea class="woobt_import_export_data" style="width: 100%; height: 200px">' . esc_textarea( ( ! empty( $ids ) ? wp_json_encode( $ids, JSON_PRETTY_PRINT ) : '' ) ) . '</textarea>';
@@ -2124,8 +2168,8 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
         }
 
         function ajax_import_export_save() {
-            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) || ! current_user_can( 'manage_options' ) ) {
-                die( 'Permissions check failed!' );
+            if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'woobt-security' ) || ( ! current_user_can( 'edit_products' ) && ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'manage_options' ) ) ) {
+                wp_die( -1, 403 );
             }
 
             $ids = sanitize_textarea_field( wp_unslash( $_POST['ids'] ?? '' ) );
@@ -2133,12 +2177,14 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
             if ( ! empty( $ids ) ) {
                 $items = json_decode( stripcslashes( $ids ), true );
 
-                if ( ! empty( $items ) ) {
+                if ( ! empty( $items ) && is_array( $items ) ) {
+                    $items = WPCleverWoobt_Helper()->sanitize_array( map_deep( $items, 'wp_kses_post' ) );
+
                     foreach ( $items as $item_key => $item ) {
                         if ( ! empty( $item['id'] ) ) {
-                            $item_id      = $item['id'];
-                            $item_price   = $item['price'];
-                            $item_qty     = $item['qty'];
+                            $item_id      = absint( $item['id'] );
+                            $item_price   = $item['price'] ?? '100%';
+                            $item_qty     = $item['qty'] ?? 1;
                             $item_product = wc_get_product( $item_id );
 
                             if ( ! $item_product ) {
@@ -2163,21 +2209,26 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
         }
 
         function product_filter_callback() {
-            $woobt  = wc_clean( wp_unslash( $_REQUEST['woobt'] ?? '' ) );
-            $output = '<select name="woobt"><option value="">' . esc_html__( 'Bought together', 'woo-bought-together' ) . '</option>';
-            $output .= '<option value="yes" ' . selected( $woobt, 'yes', false ) . '>' . esc_html__( 'With associated products', 'woo-bought-together' ) . '</option>';
-            $output .= '<option value="no" ' . selected( $woobt, 'no', false ) . '>' . esc_html__( 'Without associated products', 'woo-bought-together' ) . '</option>';
-            $output .= '</select>';
-            echo $output;
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only admin list table filter dropdown.
+            $woobt = isset( $_REQUEST['woobt'] ) ? sanitize_key( wp_unslash( $_REQUEST['woobt'] ) ) : '';
+            echo '<select name="woobt"><option value="">' . esc_html__( 'Bought together', 'woo-bought-together' ) . '</option>';
+            echo '<option value="yes" ' . selected( $woobt, 'yes', false ) . '>' . esc_html__( 'With associated products', 'woo-bought-together' ) . '</option>';
+            echo '<option value="no" ' . selected( $woobt, 'no', false ) . '>' . esc_html__( 'Without associated products', 'woo-bought-together' ) . '</option>';
+            echo '</select>';
         }
 
         function apply_product_filter( $query ) {
             global $pagenow;
 
-            if ( $query->is_admin && $pagenow == 'edit.php' && isset( $_GET['woobt'] ) && wp_unslash( $_GET['woobt'] ?? '' ) != '' && wp_unslash( $_GET['post_type'] ?? '' ) == 'product' ) {
+            // phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only admin product list table query filter.
+            $woobt     = isset( $_GET['woobt'] ) ? sanitize_key( wp_unslash( $_GET['woobt'] ) ) : '';
+            $post_type = isset( $_GET['post_type'] ) ? sanitize_key( wp_unslash( $_GET['post_type'] ) ) : '';
+            // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+            if ( $query->is_admin && $pagenow === 'edit.php' && $woobt !== '' && $post_type === 'product' ) {
                 $meta_query = (array) $query->get( 'meta_query' );
 
-                if ( wp_unslash( $_GET['woobt'] ?? '' ) === 'yes' ) {
+                if ( $woobt === 'yes' ) {
                     $meta_query[] = [
                             'relation' => 'AND',
                             [
@@ -2225,7 +2276,12 @@ if ( ! class_exists( 'WPCleverWoobt_Backend' ) ) {
             if ( isset( $data['meta_data'] ) ) {
                 foreach ( $data['meta_data'] as $meta ) {
                     if ( $meta['key'] === 'woobt_ids' ) {
-                        $object->update_meta_data( 'woobt_ids', json_decode( $meta['value'], true ) );
+                        $decoded = json_decode( $meta['value'], true );
+
+                        if ( is_array( $decoded ) ) {
+                            $object->update_meta_data( 'woobt_ids', WPCleverWoobt_Helper()->sanitize_array( map_deep( $decoded, 'wp_kses_post' ) ) );
+                        }
+
                         break;
                     }
                 }

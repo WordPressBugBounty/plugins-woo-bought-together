@@ -33,6 +33,16 @@
         woobt_combination_stock_statuses_init();
         woobt_stock_statuses_init();
         woobt_sortable();
+
+        if ($('.woobt-migrating').length) {
+            var redirect_url = $('.woobt-migrating').attr('data-redirect');
+
+            if (redirect_url) {
+                setTimeout(function () {
+                    window.location.href = redirect_url;
+                }, 1000);
+            }
+        }
     });
 
     $(document).on('click touch', '.woobt_displaying', function (e) {
@@ -372,9 +382,9 @@
         var key = $(this).closest('.woobt_rule').data('key');
 
         if (name.length) {
-            $(this).closest('.woobt_rule').find('.woobt_rule_name').html(name.replace(/(<([^>]+)>)/ig, ''));
+            $(this).closest('.woobt_rule').find('.woobt_rule_name').text(name.replace(/(<([^>]+)>)/ig, ''));
         } else {
-            $(this).closest('.woobt_rule').find('.woobt_rule_name').html('#' + key);
+            $(this).closest('.woobt_rule').find('.woobt_rule_name').text('#' + key);
         }
     });
 
@@ -685,16 +695,16 @@
             var apply = $rule.find('.woobt_source_selector_apply').find('option:selected').text();
             var get = $rule.find('.woobt_source_selector_get').find('option:selected').text();
 
-            $rule.find('.woobt_rule_apply').html('Apply for: ' + apply);
-            $rule.find('.woobt_rule_get').html('FBT products: ' + get);
+            $rule.find('.woobt_rule_apply').text('Apply for: ' + apply);
+            $rule.find('.woobt_rule_get').text('FBT products: ' + get);
         } else {
             $('.woobt_rule ').each(function () {
                 var $this = $(this);
                 var apply = $this.find('.woobt_source_selector_apply').find('option:selected').text();
                 var get = $this.find('.woobt_source_selector_get').find('option:selected').text();
 
-                $this.find('.woobt_rule_apply').html('Apply for: ' + apply);
-                $this.find('.woobt_rule_get').html('FBT products: ' + get);
+                $this.find('.woobt_rule_apply').text('Apply for: ' + apply);
+                $this.find('.woobt_rule_get').text('FBT products: ' + get);
             });
         }
     }

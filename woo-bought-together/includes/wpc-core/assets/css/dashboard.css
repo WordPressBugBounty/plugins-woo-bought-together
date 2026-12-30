@@ -5,8 +5,6 @@
    Aligned with the WPC Settings design system
    ================================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
 :root {
     --wpc-primary: #10b981;
     --wpc-primary-dark: #059669;
@@ -71,7 +69,7 @@ body[class*=wpclever_page_] {
 
 /* ──── Page wrap ────────────────────────────────────────────── */
 .wpclever_page {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
     width: 90%;
     max-width: 960px;
     margin: 20px auto;
@@ -308,6 +306,11 @@ body[class*=wpclever_page_] {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.wpclever_plugins_search[hidden],
+.wpclever_kit_search[hidden] {
+    display: none;
 }
 
 .wpclever_plugins_search_input,
@@ -618,7 +621,7 @@ body[class*=wpclever_page_] {
 }
 
 .wpclever_essential_kit_wrapper .plugin-action-buttons .button {
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
     font-size: 12px;
     font-weight: 600;
     padding: 6px 16px;
@@ -708,7 +711,7 @@ body[class*=wpclever_page_] {
 }
 
 .wpclever_essential_kit_wrapper .wpc-plugin-card-bottom.premium .button {
-    font-family: 'Inter', sans-serif;
+    font-family: inherit;
     font-size: 12px;
     font-weight: 600;
     padding: 6px 16px;
@@ -958,6 +961,8 @@ body[class*=wpclever_page_] {
 
 #wpclever_export .wpclever_export_data {
     width: 100%;
+    height: 200px;
+    margin-bottom: 10px;
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
     font-size: 12.5px;
     line-height: 20px;
@@ -967,6 +972,17 @@ body[class*=wpclever_page_] {
     resize: vertical;
     box-sizing: border-box;
     outline: none;
+}
+
+#wpclever_export .wpclever_export_actions {
+    display: flex;
+    align-items: center;
+}
+
+#wpclever_export .wpclever_export_note {
+    color: #ff4f3b;
+    font-size: 10px;
+    margin-left: 10px;
 }
 
 .wpclever_settings_page .wpclever_settings_page_content table tr.heading {

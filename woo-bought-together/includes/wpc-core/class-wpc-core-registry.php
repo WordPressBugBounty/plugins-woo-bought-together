@@ -61,6 +61,8 @@ if ( ! class_exists( 'WPC_Core_Registry' ) ) {
 
 			// Key by prefix to prevent duplicates
 			$this->plugins[ $args['prefix'] ] = $args;
+
+			do_action( 'wpc_core_plugin_registered', $args );
 		}
 
 		/**

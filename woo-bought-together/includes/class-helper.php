@@ -3,9 +3,12 @@ defined( 'ABSPATH' ) || exit;
 
 if ( ! class_exists( 'WPCleverWoobt_Helper' ) ) {
 	class WPCleverWoobt_Helper {
+		const VARIATIONS_CACHE_KEYS_META = '_woobt_variations_cache_keys';
+
 		protected static $instance = null;
 		protected static $settings = [];
 		protected static $localization = [];
+		protected static $variations_cache = [];
 
 		public static function instance() {
 			if ( is_null( self::$instance ) ) {
@@ -61,15 +64,19 @@ if ( ! class_exists( 'WPCleverWoobt_Helper' ) ) {
 		}
 
 		public static function sanitize_array( $arr ) {
+			$clean = [];
+
 			foreach ( (array) $arr as $k => $v ) {
+				$clean_k = is_int( $k ) ? $k : sanitize_text_field( (string) $k );
+
 				if ( is_array( $v ) ) {
-					$arr[ $k ] = self::sanitize_array( $v );
+					$clean[ $clean_k ] = self::sanitize_array( $v );
 				} else {
-					$arr[ $k ] = sanitize_post_field( 'post_content', $v, 0, 'db' );
+					$clean[ $clean_k ] = sanitize_post_field( 'post_content', $v, 0, 'db' );
 				}
 			}
 
-			return $arr;
+			return $clean;
 		}
 
 		/**
@@ -485,6 +492,152 @@ if ( ! class_exists( 'WPCleverWoobt_Helper' ) ) {
 			}
 
 			return apply_filters( 'woobt_new_price', $calc_price, $old_price );
+		}
+
+		/**
+		 * Get available variations for a variable product in FBT context with
+		 * request-level and transient caching (7 days by default).
+		 *
+		 * @param WC_Product_Variable $product Variable product instance.
+		 *
+		 * @return array
+		 */
+		public static function get_available_variations( $product ) {
+			if ( ! is_object( $product ) || ! method_exists( $product, 'get_available_variations' ) ) {
+				return [];
+			}
+
+			$product_id = (int) $product->get_id();
+
+			if ( ! apply_filters( 'woobt_enable_variations_cache', true, $product ) ) {
+				return self::fetch_available_variations( $product );
+			}
+
+			$suffix        = (string) apply_filters( 'woobt_variations_cache_suffix', '', $product );
+			$cache_hash    = md5( self::get_variations_cache_signature() . '|' . $suffix );
+			$transient_key = 'woobt_avail_vars_' . $product_id . '_' . $cache_hash;
+
+			if ( isset( self::$variations_cache[ $product_id ][ $cache_hash ] ) ) {
+				return self::$variations_cache[ $product_id ][ $cache_hash ];
+			}
+
+			$cached = function_exists( 'get_transient' ) ? get_transient( $transient_key ) : false;
+
+			if ( is_array( $cached ) ) {
+				self::$variations_cache[ $product_id ][ $cache_hash ] = $cached;
+
+				return $cached;
+			}
+
+			$variations = self::fetch_available_variations( $product );
+
+			if ( function_exists( 'set_transient' ) ) {
+				$expiration = (int) apply_filters( 'woobt_variations_cache_expiration', 7 * ( defined( 'DAY_IN_SECONDS' ) ? DAY_IN_SECONDS : 86400 ), $product );
+				set_transient( $transient_key, $variations, $expiration );
+				self::track_variations_cache_key( $product_id, $transient_key );
+			}
+
+			self::$variations_cache[ $product_id ][ $cache_hash ] = $variations;
+
+			return $variations;
+		}
+
+		/**
+		 * Fetch available variations while marking that we are inside an FBT variation lookup
+		 * so WPCleverWoobt::available_variation() skips main-product variation rule queries.
+		 *
+		 * @param WC_Product_Variable $product Variable product instance.
+		 *
+		 * @return array
+		 */
+		protected static function fetch_available_variations( $product ) {
+			if ( class_exists( 'WPCleverWoobt' ) ) {
+				WPCleverWoobt::$fetching_variations ++;
+			}
+
+			try {
+				$variations = $product->get_available_variations();
+			} finally {
+				if ( class_exists( 'WPCleverWoobt' ) && WPCleverWoobt::$fetching_variations > 0 ) {
+					WPCleverWoobt::$fetching_variations --;
+				}
+			}
+
+			return is_array( $variations ) ? $variations : [];
+		}
+
+		/**
+		 * Build environment signature (URLs, currency, tax display, image size) for variation cache keys.
+		 */
+		protected static function get_variations_cache_signature(): string {
+			$home     = function_exists( 'home_url' ) ? home_url() : '';
+			$upload   = function_exists( 'wp_get_upload_dir' ) ? wp_get_upload_dir() : [];
+			$currency = function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : '';
+			$tax_disp = function_exists( 'get_option' ) ? (string) get_option( 'woocommerce_tax_display_shop', '' ) : '';
+			$img_size = class_exists( 'WPCleverWoobt' ) ? (string) WPCleverWoobt::$image_size : 'woocommerce_thumbnail';
+
+			return $home . '|' . ( $upload['baseurl'] ?? '' ) . '|' . $currency . '|' . $tax_disp . '|' . $img_size;
+		}
+
+		/**
+		 * Track generated variation transient keys per product for targeted invalidation.
+		 */
+		protected static function track_variations_cache_key( int $product_id, string $transient_key ): void {
+			if ( $product_id <= 0 || ! function_exists( 'get_post_meta' ) || ! function_exists( 'update_post_meta' ) ) {
+				return;
+			}
+
+			$keys = get_post_meta( $product_id, self::VARIATIONS_CACHE_KEYS_META, true );
+			$keys = is_array( $keys ) ? $keys : [];
+
+			if ( ! in_array( $transient_key, $keys, true ) ) {
+				$keys[] = $transient_key;
+				update_post_meta( $product_id, self::VARIATIONS_CACHE_KEYS_META, $keys );
+			}
+		}
+
+		/**
+		 * Clear cached variations (transient + in-memory) for one product or all products.
+		 */
+		public static function clear_variations_cache( int $product_id = 0 ): void {
+			if ( $product_id > 0 ) {
+				if ( function_exists( 'get_post_meta' ) && function_exists( 'delete_transient' ) ) {
+					$keys = get_post_meta( $product_id, self::VARIATIONS_CACHE_KEYS_META, true );
+
+					if ( is_array( $keys ) ) {
+						foreach ( $keys as $key ) {
+							delete_transient( $key );
+						}
+
+						if ( function_exists( 'delete_post_meta' ) ) {
+							delete_post_meta( $product_id, self::VARIATIONS_CACHE_KEYS_META );
+						}
+					}
+
+					delete_transient( 'woobt_avail_vars_' . $product_id );
+				}
+
+				unset( self::$variations_cache[ $product_id ] );
+			} else {
+				global $wpdb;
+
+				if ( isset( $wpdb ) && is_object( $wpdb ) && isset( $wpdb->options ) ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk transient cleanup on cache invalidation.
+					$wpdb->query(
+						$wpdb->prepare(
+							"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+							$wpdb->esc_like( '_transient_woobt_avail_vars_' ) . '%',
+							$wpdb->esc_like( '_transient_timeout_woobt_avail_vars_' ) . '%'
+						)
+					);
+				}
+
+				if ( function_exists( 'delete_post_meta_by_key' ) ) {
+					delete_post_meta_by_key( self::VARIATIONS_CACHE_KEYS_META );
+				}
+
+				self::$variations_cache = [];
+			}
 		}
 	}
 

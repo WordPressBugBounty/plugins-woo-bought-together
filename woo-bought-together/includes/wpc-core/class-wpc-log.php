@@ -21,43 +21,55 @@ if ( ! function_exists( 'wpc_log' ) ) {
 	 * @param string $action Action description (e.g. 'installed', 'upgraded').
 	 */
 	function wpc_log( $prefix, $action ) {
-		$logs = get_option( 'wpc_logs', [] );
+		$prefix = sanitize_key( (string) $prefix );
+		$action = sanitize_text_field( (string) $action );
+
+		if ( '' === $prefix ) {
+			return;
+		}
+
+		$logs = (array) get_option( 'wpc_logs', [] );
 		$user = wp_get_current_user();
 
-		if ( ! isset( $logs[ $prefix ] ) ) {
+		if ( ! isset( $logs[ $prefix ] ) || ! is_array( $logs[ $prefix ] ) ) {
 			$logs[ $prefix ] = [];
 		}
 
 		$logs[ $prefix ][] = [
 			'time'   => current_time( 'mysql' ),
-			'user'   => $user->display_name . ' (ID: ' . $user->ID . ')',
+			'user'   => sanitize_text_field( (string) $user->display_name ) . ' (ID: ' . absint( $user->ID ) . ')',
 			'action' => $action,
 		];
+
+		if ( count( $logs[ $prefix ] ) > 50 ) {
+			$logs[ $prefix ] = array_slice( $logs[ $prefix ], -50 );
+		}
 
 		update_option( 'wpc_logs', $logs, false );
 	}
 }
 
-// Register lifecycle hooks for ALL plugins — runs early in plugins_loaded
-add_action( 'plugins_loaded', function () {
-	$plugins = WPC_Core_Registry::instance()->get_plugins();
-
-	foreach ( $plugins as $prefix => $plugin ) {
-		$file    = $plugin['file'];
-		$version = $plugin['version'];
-
-		// Activation hook
-		register_activation_hook( $file, function () use ( $prefix, $version ) {
-			wpc_log( $prefix, 'installed' );
-			update_option( $prefix . '_version', $version, false );
-		} );
-
-		// Deactivation hook
-		register_deactivation_hook( $file, function () use ( $prefix ) {
-			wpc_log( $prefix, 'deactivated' );
-		} );
+// Register lifecycle hooks immediately as each plugin registers with WPC Core
+add_action( 'wpc_core_plugin_registered', function ( $plugin ) {
+	if ( empty( $plugin['file'] ) || empty( $plugin['prefix'] ) ) {
+		return;
 	}
-}, 0 );
+
+	$prefix  = sanitize_key( (string) $plugin['prefix'] );
+	$file    = $plugin['file'];
+	$version = sanitize_text_field( (string) ( $plugin['version'] ?? '1.0.0' ) );
+
+	// Activation hook
+	register_activation_hook( $file, function () use ( $prefix, $version ) {
+		wpc_log( $prefix, 'installed' );
+		update_option( $prefix . '_version', $version, false );
+	} );
+
+	// Deactivation hook
+	register_deactivation_hook( $file, function () use ( $prefix ) {
+		wpc_log( $prefix, 'deactivated' );
+	} );
+} );
 
 // Version upgrade check
 add_action( 'admin_init', function () {

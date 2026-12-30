@@ -25,7 +25,11 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
         }
 
         function admin_scripts( $hook ) {
-            if ( strpos( $hook, 'wpclever-kit' ) ) {
+            if ( ! current_user_can( 'manage_options' ) ) {
+                return;
+            }
+
+            if ( str_contains( (string) $hook, 'wpclever-kit' ) ) {
                 wp_enqueue_style( 'wpc-dashboard', WPC_CORE_URI . 'assets/css/dashboard.css', [], WPC_CORE_VERSION );
                 wp_enqueue_style( 'wpc-kit', WPC_CORE_URI . 'assets/css/kit.css', [ 'wpc-dashboard' ], WPC_CORE_VERSION );
                 wp_enqueue_script( 'wpc-kit', WPC_CORE_URI . 'assets/js/kit.js', [ 'jquery' ], WPC_CORE_VERSION, true );
@@ -74,7 +78,7 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
                         <a href="#" class="wpclever_kit_order_a" data-o="u">last updated</a> |
                         <a href="#" class="wpclever_kit_search_btn" title="Search"><span class="dashicons dashicons-search"></span></a>
                     </span>
-                    <span class="wpclever_kit_search" style="display:none">
+                    <span class="wpclever_kit_search" hidden>
                         <input type="text" class="wpclever_kit_search_input" placeholder="Search plugins…" />
                         <a href="#" class="wpclever_kit_search_close" title="Close">&times;</a>
                     </span>
@@ -129,7 +133,7 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
                             }
 
                             $plugins_arr[] = [
-                                    'slug'              => isset( $pl['slug'] ) ? (string) $pl['slug'] : '',
+                                    'slug'              => isset( $pl['slug'] ) ? sanitize_key( (string) $pl['slug'] ) : '',
                                     'name'              => isset( $pl['name'] ) ? (string) $pl['name'] : '',
                                     'version'           => isset( $pl['version'] ) ? (string) $pl['version'] : '',
                                     'downloaded'        => isset( $pl['downloaded'] ) ? (int) $pl['downloaded'] : 0,
@@ -152,7 +156,11 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
                 array_multisort( array_column( $plugins_arr, 'active_installs' ), SORT_DESC, $plugins_arr );
 
                 foreach ( $plugins_arr as $plugin ) {
-                    $plugin_slug = $plugin['slug'];
+                    $plugin_slug = sanitize_key( (string) ( $plugin['slug'] ?? '' ) );
+
+                    if ( '' === $plugin_slug ) {
+                        continue;
+                    }
 
                     if ( isset( self::$plugins[ $plugin_slug ] ) ) {
                         $plugin_file = self::$plugins[ $plugin_slug ];
@@ -160,7 +168,7 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
                         $plugin_file = $plugin_slug . '.php';
                     }
 
-                    $details_link = network_admin_url( 'plugin-install.php?tab=plugin-information&amp;plugin=' . $plugin['slug'] . '&amp;TB_iframe=true&amp;width=600&amp;height=550' );
+                    $details_link = network_admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $plugin_slug ) . '&TB_iframe=true&width=600&height=550' );
                     ?>
                     <div class="wpc-plugin-card <?php echo esc_attr( $plugin_slug ); ?>"
                          id="<?php echo esc_attr( $plugin_slug ); ?>"
@@ -333,23 +341,23 @@ if ( ! class_exists( 'WPCleverKit' ) ) {
         }
 
         public function install_plugin_link( $plugin_slug ) {
-            return wp_nonce_url( self_admin_url( 'update.php?action=install-plugin&plugin=' . $plugin_slug ), 'install-plugin_' . $plugin_slug );
+            $plugin_slug = sanitize_key( (string) $plugin_slug );
+
+            return wp_nonce_url( self_admin_url( 'update.php?action=install-plugin&plugin=' . rawurlencode( $plugin_slug ) ), 'install-plugin_' . $plugin_slug );
         }
 
         public function activate_plugin_link( $plugin_slug, $plugin_file, $premium = false ) {
-            if ( $premium ) {
-                return wp_nonce_url( admin_url( 'admin.php?page=wpclever-kit&action=activate&plugin=' . $plugin_slug . '-premium/' . $plugin_file . '#' . $plugin_slug ), 'activate-plugin_' . $plugin_slug . '-premium/' . $plugin_file );
-            } else {
-                return wp_nonce_url( admin_url( 'admin.php?page=wpclever-kit&action=activate&plugin=' . $plugin_slug . '/' . $plugin_file . '#' . $plugin_slug ), 'activate-plugin_' . $plugin_slug . '/' . $plugin_file );
-            }
+            $plugin_slug = sanitize_key( (string) $plugin_slug );
+            $target      = ( $premium ? $plugin_slug . '-premium' : $plugin_slug ) . '/' . $plugin_file;
+
+            return wp_nonce_url( admin_url( 'admin.php?page=wpclever-kit&action=activate&plugin=' . rawurlencode( $target ) . '#' . $plugin_slug ), 'activate-plugin_' . $target );
         }
 
         public function deactivate_plugin_link( $plugin_slug, $plugin_file, $premium = false ) {
-            if ( $premium ) {
-                return wp_nonce_url( admin_url( 'admin.php?page=wpclever-kit&action=deactivate&plugin=' . $plugin_slug . '-premium/' . $plugin_file . '#' . $plugin_slug ), 'deactivate-plugin_' . $plugin_slug . '-premium/' . $plugin_file );
-            } else {
-                return wp_nonce_url( admin_url( 'admin.php?page=wpclever-kit&action=deactivate&plugin=' . $plugin_slug . '/' . $plugin_file . '#' . $plugin_slug ), 'deactivate-plugin_' . $plugin_slug . '/' . $plugin_file );
-            }
+            $plugin_slug = sanitize_key( (string) $plugin_slug );
+            $target      = ( $premium ? $plugin_slug . '-premium' : $plugin_slug ) . '/' . $plugin_file;
+
+            return wp_nonce_url( admin_url( 'admin.php?page=wpclever-kit&action=deactivate&plugin=' . rawurlencode( $target ) . '#' . $plugin_slug ), 'deactivate-plugin_' . $target );
         }
     }
 

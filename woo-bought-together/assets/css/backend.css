@@ -1017,3 +1017,8 @@ table.wp-list-table span.product-type.woobt:before {
     width: 60px !important;
     float: none !important;
 }
+
+.woobt-migrate-status {
+    color: #2271b1;
+    font-weight: 700;
+}

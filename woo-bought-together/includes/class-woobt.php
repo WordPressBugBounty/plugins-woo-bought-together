@@ -10,6 +10,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
         public static $priorities = [];
         public static $settings = [];
         public static $rules = [];
+        public static $fetching_variations = 0;
         public static $types = [
                 'simple',
                 'woosb',
@@ -90,6 +91,19 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
             // Undo remove
             add_action( 'woocommerce_cart_item_restored', [ $this, 'cart_item_restored' ], 10, 2 );
+
+            // Invalidate cached variations on product, variation, stock, or scheduled sale updates
+            add_action( 'woocommerce_update_product', [ $this, 'invalidate_variations_cache' ] );
+            add_action( 'woocommerce_update_product_variation', [ $this, 'invalidate_variations_cache_for_variation' ] );
+            add_action( 'woocommerce_save_product_variation', [ $this, 'invalidate_variations_cache_for_variation' ] );
+            add_action( 'woocommerce_delete_product_variation', [ $this, 'invalidate_variations_cache_for_variation' ] );
+            add_action( 'woocommerce_trash_product_variation', [ $this, 'invalidate_variations_cache_for_variation' ] );
+            add_action( 'woocommerce_product_set_stock', [ $this, 'invalidate_variations_cache_for_product' ] );
+            add_action( 'woocommerce_variation_set_stock', [ $this, 'invalidate_variations_cache_for_product' ] );
+            add_action( 'woocommerce_product_set_stock_status', [ $this, 'invalidate_variations_cache' ] );
+            add_action( 'woocommerce_variation_set_stock_status', [ $this, 'invalidate_variations_cache_for_variation' ] );
+            add_action( 'wc_after_products_starting_sales', [ $this, 'invalidate_variations_cache_for_ids' ] );
+            add_action( 'wc_after_products_ending_sales', [ $this, 'invalidate_variations_cache_for_ids' ] );
 
             // Search filters
             if ( WPCleverWoobt_Helper()->get_setting( 'search_sku', 'no' ) === 'yes' ) {
@@ -186,15 +200,107 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             add_action( 'woobt_custom_position', [ $this, 'show_items_position' ] );
         }
 
-        function available_variation( $data, $variable, $variation ) {
-            if ( $image_id = $variation->get_image_id() ) {
-                $data['woobt_image'] = wp_get_attachment_image( $image_id, self::$image_size );
+        protected static function get_variation_image_html( $image_id ) {
+            $image_id = absint( $image_id );
+
+            if ( ! $image_id ) {
+                return '';
             }
 
-            $items = self::get_rule_items( $variation->get_id(), 'available_variation' );
+            static $image_cache = [];
+            $cache_key = $image_id . '|' . self::$image_size;
+
+            if ( ! isset( $image_cache[ $cache_key ] ) ) {
+                $image_cache[ $cache_key ] = wp_get_attachment_image( $image_id, self::$image_size );
+            }
+
+            return $image_cache[ $cache_key ];
+        }
+
+        protected static function get_variations_form_data_attr( $product ) {
+            if ( ! ( $product instanceof WC_Product ) ) {
+                return 'false';
+            }
+
+            $threshold      = (int) apply_filters( 'woobt_ajax_variation_threshold', apply_filters( 'woocommerce_ajax_variation_threshold', 30, $product ), $product );
+            $get_variations = $threshold <= 0 || count( $product->get_children() ) <= $threshold;
+
+            if ( ! $get_variations ) {
+                return 'false';
+            }
+
+            $available_variations = WPCleverWoobt_Helper()->get_available_variations( $product );
+            $variations_json      = wp_json_encode( $available_variations );
+
+            return is_string( $variations_json ) ? $variations_json : '[]';
+        }
+
+        function invalidate_variations_cache( $product_id ) {
+            $product_id = absint( $product_id );
+
+            if ( ! $product_id ) {
+                return;
+            }
+
+            $parent_id = wp_get_post_parent_id( $product_id );
+
+            if ( $parent_id ) {
+                WPCleverWoobt_Helper()->clear_variations_cache( $parent_id );
+            } else {
+                WPCleverWoobt_Helper()->clear_variations_cache( $product_id );
+            }
+        }
+
+        function invalidate_variations_cache_for_variation( $variation_id ) {
+            $parent_id = wp_get_post_parent_id( absint( $variation_id ) );
+
+            if ( $parent_id ) {
+                WPCleverWoobt_Helper()->clear_variations_cache( $parent_id );
+            }
+        }
+
+        function invalidate_variations_cache_for_product( $product ) {
+            if ( ! is_a( $product, 'WC_Product' ) ) {
+                return;
+            }
+
+            if ( $product->is_type( 'variation' ) ) {
+                $parent_id = $product->get_parent_id();
+
+                if ( $parent_id ) {
+                    WPCleverWoobt_Helper()->clear_variations_cache( $parent_id );
+                }
+            } elseif ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
+                WPCleverWoobt_Helper()->clear_variations_cache( $product->get_id() );
+            }
+        }
+
+        function invalidate_variations_cache_for_ids( $product_ids ) {
+            if ( empty( $product_ids ) || ! is_array( $product_ids ) ) {
+                return;
+            }
+
+            foreach ( $product_ids as $id ) {
+                $this->invalidate_variations_cache( $id );
+            }
+        }
+
+        function available_variation( $data, $variable, $variation ) {
+            if ( $image_id = $variation->get_image_id() ) {
+                $data['woobt_image'] = self::get_variation_image_html( $image_id );
+            }
+
+            if ( self::$fetching_variations > 0 || ( empty( self::$rules ) && ! has_filter( 'woobt_get_rule_items' ) ) ) {
+                $data['woobt_items'] = 'no';
+
+                return $data;
+            }
+
+            $items = self::get_rule_items( $variation, 'available_variation' );
 
             if ( ! empty( $items ) ) {
-                $data['woobt_items'] = 'yes';
+                $parent_items        = self::get_items( $variable, 'available_variation' );
+                $data['woobt_items'] = ( $items == $parent_items ) ? 'no' : 'yes';
             } else {
                 $data['woobt_items'] = 'no';
             }
@@ -204,17 +310,26 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
         function woovr_data_attributes( $attributes, $variation ) {
             if ( $image_id = $variation->get_image_id() ) {
-                $attributes['woobt_image'] = wp_get_attachment_image( $image_id, self::$image_size );
+                $attributes['woobt_image'] = self::get_variation_image_html( $image_id );
             }
 
             return $attributes;
         }
 
         function enqueue_scripts() {
-            // carousel
+            // carousel (registered lazily and only enqueued when carousel layout is active)
             if ( apply_filters( 'woobt_carousel', true ) ) {
-                wp_enqueue_style( 'slick', WOOBT_URI . 'assets/slick/slick.css', [], WOOBT_VERSION );
-                wp_enqueue_script( 'slick', WOOBT_URI . 'assets/slick/slick.min.js', [ 'jquery' ], WOOBT_VERSION, true );
+                wp_register_style( 'slick', WOOBT_URI . 'assets/slick/slick.css', [], WOOBT_VERSION );
+                wp_register_script( 'slick', WOOBT_URI . 'assets/slick/slick.min.js', [ 'jquery' ], WOOBT_VERSION, true );
+
+                $global_layout  = (string) WPCleverWoobt_Helper()->get_setting( 'layout', 'default' );
+                $product_layout = ( function_exists( 'is_product' ) && is_product() ) ? (string) get_post_meta( get_queried_object_id(), 'woobt_layout', true ) : '';
+                $active_layout  = ( $product_layout !== '' && $product_layout !== 'unset' ) ? $product_layout : $global_layout;
+
+                if ( apply_filters( 'woobt_enqueue_carousel_always', false ) || str_starts_with( $active_layout, 'carousel' ) ) {
+                    wp_enqueue_style( 'slick' );
+                    wp_enqueue_script( 'slick' );
+                }
             }
 
             wp_enqueue_style( 'woobt-frontend', WOOBT_URI . 'assets/css/frontend.css', [], WOOBT_VERSION );
@@ -234,10 +349,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                             'price_decimal_separator'  => wc_get_price_decimal_separator(),
                             'currency_symbol'          => get_woocommerce_currency_symbol(),
                             'trim_zeros'               => apply_filters( 'woobt_price_trim_zeros', apply_filters( 'woocommerce_price_trim_zeros', false ) ),
-                            'additional_price_text'    => WPCleverWoobt_Helper()->localization( 'additional', esc_html__( 'Additional price:', 'woo-bought-together' ) ),
-                            'total_price_text'         => WPCleverWoobt_Helper()->localization( 'total', esc_html__( 'Total:', 'woo-bought-together' ) ),
-                            'add_to_cart'              => WPCleverWoobt_Helper()->get_setting( 'atc_button', 'main' ) === 'main' ? WPCleverWoobt_Helper()->localization( 'add_to_cart', esc_html__( 'Add to cart', 'woo-bought-together' ) ) : WPCleverWoobt_Helper()->localization( 'add_all_to_cart', esc_html__( 'Add all to cart', 'woo-bought-together' ) ),
-                            'alert_selection'          => WPCleverWoobt_Helper()->localization( 'alert_selection', esc_html__( 'Please select a purchasable variation for [name] before adding this product to the cart.', 'woo-bought-together' ) ),
+                            'additional_price_text'    => esc_html( WPCleverWoobt_Helper()->localization( 'additional', esc_html__( 'Additional price:', 'woo-bought-together' ) ) ),
+                            'total_price_text'         => esc_html( WPCleverWoobt_Helper()->localization( 'total', esc_html__( 'Total:', 'woo-bought-together' ) ) ),
+                            'add_to_cart'              => esc_html( WPCleverWoobt_Helper()->get_setting( 'atc_button', 'main' ) === 'main' ? WPCleverWoobt_Helper()->localization( 'add_to_cart', esc_html__( 'Add to cart', 'woo-bought-together' ) ) : WPCleverWoobt_Helper()->localization( 'add_all_to_cart', esc_html__( 'Add all to cart', 'woo-bought-together' ) ) ),
+                            'alert_selection'          => esc_html( WPCleverWoobt_Helper()->localization( 'alert_selection', esc_html__( 'Please select a purchasable variation for [name] before adding this product to the cart.', 'woo-bought-together' ) ) ),
                             'carousel_params'          => apply_filters( 'woobt_carousel_params', json_encode( apply_filters( 'woobt_carousel_params_arr', [
                                     'dots'           => true,
                                     'arrows'         => true,
@@ -333,8 +448,9 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
             $raw_ids = '';
 
+            // phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce is verified upstream by WooCommerce add-to-cart flow; woobt_ids contains URL-encoded JSON variation attributes and is strictly sanitized via sanitize_ids().
             if ( isset( $_REQUEST['woobt_ids'] ) ) {
-                $raw_ids = is_scalar( $_REQUEST['woobt_ids'] ) ? (string) wp_unslash( $_REQUEST['woobt_ids'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                $raw_ids = is_scalar( $_REQUEST['woobt_ids'] ) ? (string) wp_unslash( $_REQUEST['woobt_ids'] ) : '';
                 $ids     = WPCleverWoobt_Helper()->sanitize_ids( $raw_ids );
             } elseif ( isset( $_REQUEST[ $custom_request ]['woobt_ids'] ) ) {
                 $raw_ids = is_scalar( $_REQUEST[ $custom_request ]['woobt_ids'] ) ? (string) wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ) : '';
@@ -342,6 +458,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             } else {
                 $ids = '';
             }
+            // phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
             $ids = apply_filters( 'woobt_add_cart_item_data_ids', $ids, [], $product_id );
             $ids = WPCleverWoobt_Helper()->sanitize_ids( $ids );
@@ -463,17 +580,19 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             // get woobt_ids in custom data array
             $custom_request = apply_filters( 'woobt_custom_request_data', 'data' );
 
+            // phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce is verified upstream by WooCommerce add-to-cart flow; woobt_ids contains URL-encoded JSON variation attributes and is strictly sanitized via sanitize_ids().
             if ( isset( $_REQUEST['woobt_ids'] ) ) {
-                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST['woobt_ids'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST['woobt_ids'] ) );
                 unset( $_REQUEST['woobt_ids'] );
             } elseif ( isset( $_REQUEST[ $custom_request ]['woobt_ids'] ) ) {
-                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ?? '' ) );
+                $ids = WPCleverWoobt_Helper()->sanitize_ids( wp_unslash( $_REQUEST[ $custom_request ]['woobt_ids'] ) );
                 unset( $_REQUEST[ $custom_request ]['woobt_ids'] );
             } elseif ( isset( $cart_item_data['woobt_ids'] ) ) {
                 $ids = WPCleverWoobt_Helper()->sanitize_ids( $cart_item_data['woobt_ids'] );
             } else {
                 $ids = '';
             }
+            // phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
             $ids = apply_filters( 'woobt_add_cart_item_data_ids', $ids, $cart_item_data, $product_id );
             $ids = WPCleverWoobt_Helper()->sanitize_ids( $ids );
@@ -640,8 +759,9 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $product_id        = apply_filters( 'woocommerce_add_to_cart_product_id', absint( wp_unslash( $_POST['product_id'] ?? '' ) ) );
             $product           = wc_get_product( $product_id );
             $product_status    = get_post_status( $product_id );
-            $quantity          = empty( $_POST['quantity'] ) ? 1 : wc_stock_amount( wp_unslash( $_POST['quantity'] ?? '' ) );
+            $quantity          = empty( $_POST['quantity'] ) ? 1 : wc_stock_amount( sanitize_text_field( wp_unslash( $_POST['quantity'] ) ) );
             $variation_id      = absint( wp_unslash( $_POST['variation_id'] ?? 0 ) );
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Raw variation attribute map is strictly whitelisted against parent product attributes via sanitize_variation() below.
             $raw_variation     = isset( $_POST['variation'] ) && is_array( $_POST['variation'] ) ? wp_unslash( $_POST['variation'] ) : [];
             $variation_product = null;
 
@@ -671,7 +791,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             $cart_item_data    = apply_filters( 'woobt_add_to_cart_data', [] );
             $passed_validation = apply_filters( 'woocommerce_add_to_cart_validation', true, $product_id, $quantity, $variation_id, $variation );
 
-            if ( $product && 'publish' === $product_status && $passed_validation && false !== WC()->cart->add_to_cart( $product_id, $quantity, $variation_id, $variation, $cart_item_data ) ) {
+            if ( $product && 'publish' === $product_status && ! post_password_required( $product_id ) && $passed_validation && false !== WC()->cart->add_to_cart( $product_id, $quantity, $variation_id, $variation, $cart_item_data ) ) {
                 do_action( 'woocommerce_ajax_added_to_cart', $product_id );
 
                 if ( 'yes' === get_option( 'woocommerce_cart_redirect_after_add' ) ) {
@@ -1042,19 +1162,23 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
         function has_variables( $items ) {
             foreach ( $items as $item ) {
-                if ( is_array( $item ) && isset( $item['id'] ) ) {
-                    $item_id = $item['id'];
+                if ( is_array( $item ) && isset( $item['product'] ) && is_a( $item['product'], 'WC_Product' ) ) {
+                    $item_product = $item['product'];
                 } else {
-                    $item_id = absint( $item );
-                }
+                    if ( is_array( $item ) && isset( $item['id'] ) ) {
+                        $item_id = $item['id'];
+                    } else {
+                        $item_id = absint( $item );
+                    }
 
-                $item_product = wc_get_product( $item_id );
+                    $item_product = wc_get_product( $item_id );
+                }
 
                 if ( ! $item_product ) {
                     continue;
                 }
 
-                if ( $item_product->is_type( 'variable' ) ) {
+                if ( $item_product->is_type( 'variable' ) || $item_product->is_type( 'variable-subscription' ) ) {
                     return true;
                 }
             }
@@ -1096,8 +1220,27 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                 return;
             }
 
+            $parent_id = $product->is_type( 'variation' ) ? $product->get_parent_id() : 0;
+
+            if ( ( $product->get_status() !== 'publish' && ! current_user_can( 'read_post', $product_id ) ) || post_password_required( $product_id ) ) {
+                return;
+            }
+
+            if ( $parent_id && ( ( get_post_status( $parent_id ) !== 'publish' && ! current_user_can( 'read_post', $parent_id ) ) || post_password_required( $parent_id ) ) ) {
+                return;
+            }
+
             if ( ! $is_variation ) {
                 wp_enqueue_script( 'wc-add-to-cart-variation' );
+            }
+
+            // Ensure slick assets are enqueued if a carousel layout is rendered (e.g. via shortcode or per-product override)
+            $_pre_layout = get_post_meta( $product_id, 'woobt_layout', true ) ?: 'unset';
+            $pre_layout  = apply_filters( 'woobt_layout', $_pre_layout !== 'unset' ? $_pre_layout : WPCleverWoobt_Helper()->get_setting( 'layout', 'default' ), $product_id );
+
+            if ( str_starts_with( (string) $pre_layout, 'carousel' ) && apply_filters( 'woobt_carousel', true ) ) {
+                wp_enqueue_style( 'slick' );
+                wp_enqueue_script( 'slick' );
             }
 
             $custom_qty  = apply_filters( 'woobt_custom_qty', self::get_product_quantity( $product_id, 'view' ) === 'custom', $product_id );
@@ -1166,7 +1309,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                         'product-o_price-html' => $price_html,
                 ], $product );
 
-                echo '<div class="' . esc_attr( $wrap_class ) . '" ' . WPCleverWoobt_Helper()->data_attributes( $wrap_attrs ) . '>';
+                echo '<div class="' . esc_attr( $wrap_class ) . '" ' . WPCleverWoobt_Helper()->data_attributes( $wrap_attrs ) . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes are escaped in data_attributes().
             }
 
             // get items
@@ -1205,7 +1348,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                         continue;
                     }
 
-                    if ( ! empty( $_item['product'] ) && ! apply_filters( 'woobt_item_visible', $_item['product']->get_status() === 'publish', $_item ) ) {
+                    $_item_parent_id = ! empty( $_item['product'] ) && $_item['product']->is_type( 'variation' ) ? $_item['product']->get_parent_id() : 0;
+                    $_item_visible   = ! empty( $_item['product'] ) && ( $_item['product']->get_status() === 'publish' ) && ! post_password_required( $_item['id'] ) && ( ! $_item_parent_id || ( get_post_status( $_item_parent_id ) === 'publish' && ! post_password_required( $_item_parent_id ) ) );
+
+                    if ( ! empty( $_item['product'] ) && ! apply_filters( 'woobt_item_visible', $_item_visible, $_item ) ) {
                         unset( $items[ $key ] );
                         continue;
                     }
@@ -1241,7 +1387,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                         if ( ! $ignore_this_item ) {
                             echo '<div class="woobt-image woobt-image-this woobt-image-order-0 woobt-image-' . esc_attr( $product_id ) . '">';
                             do_action( 'woobt_product_thumb_before', $product, 0, 'separate' );
-                            echo '<span class="woobt-img woobt-img-order-0" data-img="' . esc_attr( htmlentities( $product->get_image( self::$image_size ) ) ) . '">' . $product->get_image( self::$image_size ) . '</span>';
+                            echo '<span class="woobt-img woobt-img-order-0" data-img="' . esc_attr( htmlentities( $product->get_image( self::$image_size ) ) ) . '">' . $product->get_image( self::$image_size ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
                             do_action( 'woobt_product_thumb_after', $product, 0, 'separate' );
                             echo '</div>';
                         }
@@ -1260,9 +1406,9 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                 do_action( 'woobt_product_thumb_before', $item_product, $order, 'separate', $item );
 
                                 if ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) !== 'no' ) {
-                                    echo '<a class="' . esc_attr( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_popup' ? 'woosq-link woobt-img woobt-img-order-' . $order : 'woobt-img woobt-img-order-' . $order ) . '" data-id="' . esc_attr( $item['id'] ) . '" data-context="woobt" href="' . $item_product->get_permalink() . '" data-img="' . esc_attr( htmlentities( $item_product->get_image( self::$image_size ) ) ) . '" ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_blank' ? 'target="_blank"' : '' ) . '>' . $item_product->get_image( self::$image_size ) . '</a>';
+                                    echo '<a class="' . esc_attr( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_popup' ? 'woosq-link woobt-img woobt-img-order-' . $order : 'woobt-img woobt-img-order-' . $order ) . '" data-id="' . esc_attr( $item['id'] ) . '" data-context="woobt" href="' . esc_url( $item_product->get_permalink() ) . '" data-img="' . esc_attr( htmlentities( $item_product->get_image( self::$image_size ) ) ) . '" ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_blank' ? 'target="_blank"' : '' ) . '>' . $item_product->get_image( self::$image_size ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
                                 } else {
-                                    echo '<span class="' . esc_attr( 'woobt-img woobt-img-order-' . $order ) . '" data-img="' . esc_attr( htmlentities( $item_product->get_image( self::$image_size ) ) ) . '">' . $item_product->get_image( self::$image_size ) . '</span>';
+                                    echo '<span class="' . esc_attr( 'woobt-img woobt-img-order-' . $order ) . '" data-img="' . esc_attr( htmlentities( $item_product->get_image( self::$image_size ) ) ) . '">' . $item_product->get_image( self::$image_size ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
                                 }
 
                                 do_action( 'woobt_product_thumb_after', $item_product, $order, 'separate', $item );
@@ -1295,7 +1441,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                 do_action( 'woobt_products_above', $product, $items );
                 ?>
-                <div class="<?php echo esc_attr( $products_class ); ?>" <?php echo WPCleverWoobt_Helper()->data_attributes( $products_attrs ); ?>>
+                <div class="<?php echo esc_attr( $products_class ); ?>" <?php echo WPCleverWoobt_Helper()->data_attributes( $products_attrs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes are escaped in data_attributes(). ?>>
                     <?php
                     do_action( 'woobt_products_before', $product );
 
@@ -1332,7 +1478,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                         if ( $hide_this_item ) {
                             ?>
-                            <div class="woobt-product woobt-product-this woobt-hide-this" <?php echo WPCleverWoobt_Helper()->data_attributes( $this_item_attrs ); ?>>
+                            <div class="woobt-product woobt-product-this woobt-hide-this" <?php echo WPCleverWoobt_Helper()->data_attributes( $this_item_attrs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes are escaped in data_attributes(). ?>>
                                 <div class="woobt-choose">
                                     <label for="woobt_checkbox_0"><?php echo esc_html( $this_item_name ); ?></label>
                                     <input id="woobt_checkbox_0" class="woobt-checkbox woobt-checkbox-this"
@@ -1341,7 +1487,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                 </div>
                             </div>
                         <?php } else { ?>
-                            <div class="woobt-product woobt-product-this" <?php echo WPCleverWoobt_Helper()->data_attributes( $this_item_attrs ); ?>>
+                            <div class="woobt-product woobt-product-this" <?php echo WPCleverWoobt_Helper()->data_attributes( $this_item_attrs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes are escaped in data_attributes(). ?>>
 
                                 <?php do_action( 'woobt_product_before', $this_item_product, 0 ); ?>
 
@@ -1355,14 +1501,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                 <?php if ( ! $separate_images && ( WPCleverWoobt_Helper()->get_setting( 'show_thumb', 'yes' ) !== 'no' ) ) {
                                     echo '<div class="woobt-thumb">';
                                     do_action( 'woobt_product_thumb_before', $this_item_product, 0, 'default' );
-                                    echo '<span class="woobt-img woobt-img-order-0" data-img="' . esc_attr( htmlentities( $this_item_product->get_image( self::$image_size ) ) ) . '">' . $this_item_product->get_image( self::$image_size ) . '</span>';
+                                    echo '<span class="woobt-img woobt-img-order-0" data-img="' . esc_attr( htmlentities( $this_item_product->get_image( self::$image_size ) ) ) . '">' . $this_item_product->get_image( self::$image_size ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
                                     do_action( 'woobt_product_thumb_after', $this_item_product, 0, 'default' );
                                     echo '</div>';
                                 } ?>
 
                                 <div class="woobt-title">
                                 <span class="woobt-title-inner">
-                                    <?php echo apply_filters( 'woobt_product_this_name', '<span>' . WPCleverWoobt_Helper()->localization( 'this_item', esc_html__( 'This item:', 'woo-bought-together' ) ) . '</span> <span>' . apply_filters( 'woobt_product_get_name', $this_item_product->get_name(), $this_item_product ) . '</span>', $this_item_product ); ?>
+                                    <?php echo wp_kses_post( apply_filters( 'woobt_product_this_name', '<span>' . esc_html( WPCleverWoobt_Helper()->localization( 'this_item', esc_html__( 'This item:', 'woo-bought-together' ) ) ) . '</span> <span>' . wp_kses_post( apply_filters( 'woobt_product_get_name', $this_item_product->get_name(), $this_item_product ) ) . '</span>', $this_item_product ) ); ?>
                                 </span>
 
                                     <?php if ( $separate_images && ( WPCleverWoobt_Helper()->get_setting( 'show_price', 'yes' ) !== 'no' ) ) { ?>
@@ -1371,14 +1517,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                             <?php
                                             if ( ! $separately && ( $discount = get_post_meta( $this_item_product_id, 'woobt_discount', true ) ) ) {
                                                 $sale_price = $this_item_product->get_price() * ( 100 - (float) $discount ) / 100;
-                                                echo wc_format_sale_price( $this_item_product->get_price(), $sale_price ) . $this_item_product->get_price_suffix( $sale_price );
+                                                echo wc_format_sale_price( $this_item_product->get_price(), $sale_price ) . $this_item_product->get_price_suffix( $sale_price ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
                                             } else {
-                                                echo $this_item_product->get_price_html();
+                                                echo $this_item_product->get_price_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
                                             }
                                             ?>
                                         </span>
                                         <span class="woobt-price-ori">
-                                            <?php echo $this_item_product->get_price_html(); ?>
+                                            <?php echo $this_item_product->get_price_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally. ?>
                                         </span>
                                     </span>
                                     <?php }
@@ -1391,11 +1537,11 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                             WPClever_Woovr::woovr_variations_form( $this_item_product, false, 'woobt' );
                                             echo '</div>';
                                         } else {
-                                            $attributes           = $this_item_product->get_variation_attributes();
-                                            $available_variations = $this_item_product->get_available_variations();
+                                            $attributes      = $this_item_product->get_variation_attributes();
+                                            $variations_attr = self::get_variations_form_data_attr( $this_item_product );
 
                                             if ( is_array( $attributes ) && ( count( $attributes ) > 0 ) ) {
-                                                echo '<div class="variations_form woobt_variations_form" action="' . esc_url( $this_item_product->get_permalink() ) . '" data-product_id="' . absint( $this_item_product_id ) . '" data-product_variations="' . htmlspecialchars( wp_json_encode( $available_variations ) ) . '">';
+                                                echo '<div class="variations_form woobt_variations_form" action="' . esc_url( $this_item_product->get_permalink() ) . '" data-product_id="' . absint( $this_item_product_id ) . '" data-product_variations="' . esc_attr( $variations_attr ) . '">';
 
                                                 if ( apply_filters( 'woobt_variations_table_layout', false ) ) {
                                                     echo '<table class="variations" cellspacing="0" role="presentation"><tbody>';
@@ -1409,12 +1555,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                                             </th>
                                                             <td class="value">
                                                                 <?php
-                                                                $selected = isset( $_REQUEST[ 'attribute_' . sanitize_title( $attribute_name ) ] ) ? wc_clean( wp_unslash( urldecode( wp_unslash( $_REQUEST[ 'attribute_' . sanitize_title( $attribute_name ) ] ) ) ) ) : $this_item_product->get_variation_default_attribute( $attribute_name );
                                                                 wc_dropdown_variation_attribute_options( [
                                                                         'options'          => $options,
                                                                         'attribute'        => $attribute_name,
                                                                         'product'          => $this_item_product,
-                                                                        'selected'         => $selected,
                                                                         'show_option_none' => sprintf( WPCleverWoobt_Helper()->localization( 'choose', /* translators: attribute name */ esc_html__( 'Choose %s', 'woo-bought-together' ) ), wc_attribute_label( $attribute_name ) )
                                                                 ] );
                                                                 ?>
@@ -1435,12 +1579,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                                             </div>
                                                             <div class="value">
                                                                 <?php
-                                                                $selected = isset( $_REQUEST[ 'attribute_' . sanitize_title( $attribute_name ) ] ) ? wc_clean( wp_unslash( urldecode( wp_unslash( $_REQUEST[ 'attribute_' . sanitize_title( $attribute_name ) ] ) ) ) ) : $this_item_product->get_variation_default_attribute( $attribute_name );
                                                                 wc_dropdown_variation_attribute_options( [
                                                                         'options'          => $options,
                                                                         'attribute'        => $attribute_name,
                                                                         'product'          => $this_item_product,
-                                                                        'selected'         => $selected,
                                                                         'show_option_none' => sprintf( WPCleverWoobt_Helper()->localization( 'choose', /* translators: attribute name */ esc_html__( 'Choose %s', 'woo-bought-together' ) ), wc_attribute_label( $attribute_name ) )
                                                                 ] );
                                                                 ?>
@@ -1451,7 +1593,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                                     echo '</div><!-- /.variations -->';
                                                 }
 
-                                                echo '<div class="reset">' . apply_filters( 'woocommerce_reset_variations_link', '<a class="reset_variations" href="#">' . WPCleverWoobt_Helper()->localization( 'clear', esc_html__( 'Clear', 'woo-bought-together' ) ) . '</a>' ) . '</div>';
+                                                echo '<div class="reset">' . wp_kses_post( apply_filters( 'woocommerce_reset_variations_link', '<a class="reset_variations" href="#">' . esc_html( WPCleverWoobt_Helper()->localization( 'clear', esc_html__( 'Clear', 'woo-bought-together' ) ) ) . '</a>' ) ) . '</div>';
                                                 echo '</div><!-- /.variations_form -->';
 
                                                 if ( WPCleverWoobt_Helper()->get_setting( 'show_description', 'no' ) === 'yes' ) {
@@ -1461,7 +1603,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                         }
                                     }
 
-                                    echo '<div class="woobt-availability">' . apply_filters( 'woobt_product_availability', ! $this_item_product->is_type( 'variable' ) ? wc_get_stock_html( $this_item_product ) : '', $this_item_product ) . '</div>';
+                                    echo '<div class="woobt-availability">' . wp_kses_post( apply_filters( 'woobt_product_availability', ! $this_item_product->is_type( 'variable' ) ? wc_get_stock_html( $this_item_product ) : '', $this_item_product ) ) . '</div>';
                                     ?>
                                 </div>
 
@@ -1490,6 +1632,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                     if ( apply_filters( 'woobt_use_woocommerce_quantity_input', true ) ) {
                                         woocommerce_quantity_input( $qty_args, $this_item_product );
                                     } else {
+                                        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Quantity input HTML contains form input element with escaped attributes.
                                         echo apply_filters( 'woobt_quantity_input', '<input type="number" name="woobt_qty_0" class="woobt-qty woobt-this-qty woobt_qty input-text qty text" value="1" min="' . esc_attr( $this_item_product->get_min_purchase_quantity() ) . '" max="' . esc_attr( $this_item_product->get_max_purchase_quantity() ) . '" />', $qty_args, $this_item_product );
                                     }
 
@@ -1507,14 +1650,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                             <?php
                                             if ( ! $separately && ( $discount = get_post_meta( $this_item_product_id, 'woobt_discount', true ) ) ) {
                                                 $sale_price = $this_item_product->get_price() * ( 100 - (float) $discount ) / 100;
-                                                echo wc_format_sale_price( $this_item_product->get_price(), $sale_price ) . $this_item_product->get_price_suffix( $sale_price );
+                                                echo wc_format_sale_price( $this_item_product->get_price(), $sale_price ) . $this_item_product->get_price_suffix( $sale_price ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
                                             } else {
-                                                echo $this_item_product->get_price_html();
+                                                echo $this_item_product->get_price_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
                                             }
                                             ?>
                                         </div>
                                         <div class="woobt-price-ori">
-                                            <?php echo $this_item_product->get_price_html(); ?>
+                                            <?php echo $this_item_product->get_price_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally. ?>
                                         </div>
                                     </div>
                                 <?php }
@@ -1525,6 +1668,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                             <?php
                         }
 
+                        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered product item HTML contains form controls and pre-escaped values.
                         echo apply_filters( 'woobt_product_this_output', ob_get_clean(), $this_item_product, $custom_position );
                     }
 
@@ -1596,7 +1740,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                             ob_start();
                             ?>
-                            <div class="woobt-product woobt-product-together" <?php echo WPCleverWoobt_Helper()->data_attributes( $item_attrs ); ?>>
+                            <div class="woobt-product woobt-product-together" <?php echo WPCleverWoobt_Helper()->data_attributes( $item_attrs ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes are escaped in data_attributes(). ?>>
 
                                 <?php
                                 do_action( 'woobt_item_before', $item, $global_product, $order );
@@ -1617,9 +1761,9 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                     do_action( 'woobt_product_thumb_before', $product, $order, 'default', $item );
 
                                     if ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) !== 'no' ) {
-                                        echo '<a class="' . esc_attr( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_popup' ? 'woosq-link woobt-img woobt-img-order-' . $order : 'woobt-img woobt-img-order-' . $order ) . '" data-id="' . esc_attr( $item_id ) . '" data-context="woobt" href="' . $product->get_permalink() . '" data-img="' . esc_attr( htmlentities( $product->get_image( self::$image_size ) ) ) . '" ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_blank' ? 'target="_blank"' : '' ) . '>' . $product->get_image( self::$image_size ) . '</a>';
+                                        echo '<a class="' . esc_attr( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_popup' ? 'woosq-link woobt-img woobt-img-order-' . $order : 'woobt-img woobt-img-order-' . $order ) . '" data-id="' . esc_attr( $item_id ) . '" data-context="woobt" href="' . esc_url( $product->get_permalink() ) . '" data-img="' . esc_attr( htmlentities( $product->get_image( self::$image_size ) ) ) . '" ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_blank' ? 'target="_blank"' : '' ) . '>' . $product->get_image( self::$image_size ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
                                     } else {
-                                        echo '<span class="' . esc_attr( 'woobt-img woobt-img-order-' . $order ) . '" data-img="' . esc_attr( htmlentities( $product->get_image( self::$image_size ) ) ) . '">' . $product->get_image( self::$image_size ) . '</span>';
+                                        echo '<span class="' . esc_attr( 'woobt-img woobt-img-order-' . $order ) . '" data-img="' . esc_attr( htmlentities( $product->get_image( self::$image_size ) ) ) . '">' . $product->get_image( self::$image_size ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce product image HTML is escaped internally.
                                     }
 
                                     do_action( 'woobt_product_thumb_after', $product, $order, 'default', $item );
@@ -1636,26 +1780,26 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                     do_action( 'woobt_product_name_before', $product, $order );
 
                                     if ( ! $custom_qty ) {
-                                        $product_qty = '<span class="woobt-qty-num"><span class="woobt-qty">' . $item_qty . '</span> × </span>';
+                                        $product_qty = '<span class="woobt-qty-num"><span class="woobt-qty">' . esc_html( $item_qty ) . '</span> × </span>';
                                     } else {
                                         $product_qty = '';
                                     }
 
-                                    echo apply_filters( 'woobt_product_qty', $product_qty, $item_qty, $product );
+                                    echo wp_kses_post( apply_filters( 'woobt_product_qty', $product_qty, $item_qty, $product ) );
 
                                     if ( $product->is_in_stock() ) {
-                                        $product_name = apply_filters( 'woobt_product_get_name', $product->get_name(), $product );
+                                        $product_name = wp_kses_post( apply_filters( 'woobt_product_get_name', $product->get_name(), $product ) );
                                     } else {
-                                        $product_name = '<s>' . apply_filters( 'woobt_product_get_name', $product->get_name(), $product ) . '</s>';
+                                        $product_name = '<s>' . wp_kses_post( apply_filters( 'woobt_product_get_name', $product->get_name(), $product ) ) . '</s>';
                                     }
 
                                     if ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) !== 'no' ) {
-                                        $product_name = '<a ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_popup' ? 'class="woosq-link" data-id="' . $item_id . '" data-context="woobt"' : '' ) . ' href="' . $product->get_permalink() . '" ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_blank' ? 'target="_blank"' : '' ) . '>' . $product_name . '</a>';
+                                        $product_name = '<a ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_popup' ? 'class="woosq-link" data-id="' . esc_attr( $item_id ) . '" data-context="woobt"' : '' ) . ' href="' . esc_url( $product->get_permalink() ) . '" ' . ( WPCleverWoobt_Helper()->get_setting( 'link', 'yes' ) === 'yes_blank' ? 'target="_blank"' : '' ) . '>' . $product_name . '</a>';
                                     } else {
                                         $product_name = '<span>' . $product_name . '</span>';
                                     }
 
-                                    echo apply_filters( 'woobt_product_name', $product_name, $product );
+                                    echo wp_kses_post( apply_filters( 'woobt_product_name', $product_name, $product ) );
 
                                     do_action( 'woobt_product_name_after', $product, $order );
 
@@ -1697,7 +1841,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                             $product_price = $product->get_price_html();
                                         }
 
-                                        echo apply_filters( 'woobt_product_price', $product_price, $product, $item );
+                                        echo apply_filters( 'woobt_product_price', $product_price, $product, $item ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
 
                                         echo '</span>';
 
@@ -1707,10 +1851,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                     }
 
                                     if ( WPCleverWoobt_Helper()->get_setting( 'show_description', 'no' ) === 'yes' ) {
-                                        echo '<div class="woobt-description">' . apply_filters( 'woobt_product_short_description', $product->is_type( 'variation' ) ? $product->get_description() : $product->get_short_description(), $product ) . '</div>';
+                                        echo '<div class="woobt-description">' . wp_kses_post( apply_filters( 'woobt_product_short_description', $product->is_type( 'variation' ) ? $product->get_description() : $product->get_short_description(), $product ) ) . '</div>';
                                     }
 
-                                    echo '<div class="woobt-availability">' . apply_filters( 'woobt_product_availability', ! $product->is_type( 'variable' ) ? wc_get_stock_html( $product ) : '', $product ) . '</div>';
+                                    echo '<div class="woobt-availability">' . wp_kses_post( apply_filters( 'woobt_product_availability', ! $product->is_type( 'variable' ) ? wc_get_stock_html( $product ) : '', $product ) ) . '</div>';
 
                                     do_action( 'woobt_item_title_after', $item, $global_product, $order );
                                     ?>
@@ -1750,6 +1894,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                     if ( apply_filters( 'woobt_use_woocommerce_quantity_input', true ) ) {
                                         woocommerce_quantity_input( $qty_args, $product );
                                     } else {
+                                        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Quantity input HTML contains form input element with escaped attributes.
                                         echo apply_filters( 'woobt_quantity_input', '<input type="number" class="input-text woobt-qty woobt_qty qty text" name="' . esc_attr( 'woobt_qty_' . $order ) . '" value="' . esc_attr( $item_qty ) . '" min="' . esc_attr( $item_min ) . '" max="' . esc_attr( $item_max ) . '" />', $qty_args, $product );
                                     }
 
@@ -1799,7 +1944,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                                         $product_price = $product->get_price_html();
                                     }
 
-                                    echo apply_filters( 'woobt_product_price', $product_price, $product, $item );
+                                    echo apply_filters( 'woobt_product_price', $product_price, $product, $item ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce price HTML is escaped internally.
 
                                     echo '</div>';
 
@@ -1816,12 +1961,14 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                             </div><!-- /.woobt-product-together -->
 
-                            <?php echo apply_filters( 'woobt_product_output', ob_get_clean(), $item, $product_id, $order );
+                            <?php
+                            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered product item HTML contains form controls and pre-escaped values.
+                            echo apply_filters( 'woobt_product_output', ob_get_clean(), $item, $product_id, $order );
 
                             $order ++;
                         } else {
                             // heading/paragraph
-                            echo self::text_output( $item, $item_key, $product_id );
+                            echo wp_kses_post( self::text_output( $item, $item_key, $product_id ) );
                         }
                     }
 
@@ -1857,7 +2004,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
                     echo '<input type="hidden" name="quantity" value="1"/>';
                     echo '<input type="hidden" name="product_id" value="' . esc_attr( $product_id ) . '">';
                     echo '<input type="hidden" name="variation_id" class="variation_id" value="' . esc_attr( apply_filters( 'woobt_variation_id', 0, $product ) ) . '">';
-                    echo '<button type="submit" class="single_add_to_cart_button button alt">' . WPCleverWoobt_Helper()->localization( 'add_all_to_cart', esc_html__( 'Add all to cart', 'woo-bought-together' ) ) . '</button>';
+                    echo '<button type="submit" class="single_add_to_cart_button button alt">' . esc_html( WPCleverWoobt_Helper()->localization( 'add_all_to_cart', esc_html__( 'Add all to cart', 'woo-bought-together' ) ) ) . '</button>';
                     echo '</div>';
                     do_action( 'woobt_actions_after', $product );
                     echo '</div><!-- /woobt-actions -->';
@@ -1890,20 +2037,22 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             ob_start();
 
             if ( ! empty( $item['text'] ) ) {
-                $item_class = 'woobt-item-text';
+                $allowed_types = [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'none' ];
+                $tag           = ! empty( $item['type'] ) && in_array( $item['type'], $allowed_types, true ) ? $item['type'] : 'none';
+                $item_class    = 'woobt-item-text';
 
                 if ( ! empty( $item['type'] ) ) {
-                    $item_class .= ' woobt-item-text-type-' . $item['type'];
+                    $item_class .= ' woobt-item-text-type-' . sanitize_html_class( $tag );
                 }
 
                 echo '<div class="' . esc_attr( apply_filters( 'woobt_item_text_class', $item_class, $item, $product_id ) ) . '" data-key="' . esc_attr( $item_key ) . '">';
 
                 $item_text = apply_filters( 'woobt_item_text', do_shortcode( str_replace( '[woobt', '[_woobt', $item['text'] ) ), $item, $product_id );
 
-                if ( empty( $item['type'] ) || ( $item['type'] === 'none' ) ) {
+                if ( $tag === 'none' ) {
                     echo wp_kses_post( $item_text );
                 } else {
-                    echo '<' . $item['type'] . '>' . wp_kses_post( $item_text ) . '</' . $item['type'] . '>';
+                    echo '<' . tag_escape( $tag ) . '>' . wp_kses_post( $item_text ) . '</' . tag_escape( $tag ) . '>';
                 }
 
                 echo '</div>';
@@ -2455,6 +2604,7 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
             if ( $query->is_search && isset( $query->query['is_woobt'] ) ) {
                 global $wpdb;
                 $sku = sanitize_text_field( $query->query['s'] );
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Direct meta lookup for SKU search query modification; query is fully prepared.
                 $ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key='_sku' AND meta_value = %s;", $sku ) );
 
                 if ( ! $ids ) {
@@ -2466,6 +2616,10 @@ if ( ! class_exists( 'WPCleverWoobt' ) && class_exists( 'WC_Product' ) ) {
 
                 foreach ( $ids as $id ) {
                     $post = get_post( $id );
+
+                    if ( ! $post ) {
+                        continue;
+                    }
 
                     if ( $post->post_type === 'product_variation' ) {
                         $query->query['post__in'][]      = $post->post_parent;
